@@ -26,7 +26,9 @@ def ask_local_llm(prompt: str, model: str = "qwen2.5:7b") -> str:
 
 if __name__ == "__main__":
     print("正在连接本地7b大模型,请等待....")
-    my_question = "你好!请用两句话告诉我,你作为电脑助手能为我做什么?"
+    my_question = (
+        "你好!请用两句话告诉我,你作为电脑助手能为我做什么?比如:128 乘以 32 等于多少？"
+    )
 
     # 调用写好函数
     answer = ask_local_llm(my_question)
