@@ -1,0 +1,89 @@
+from file_tools import find_duplicate_files, scan_directory
+from schema import AgentDecision
+from test_llm import ask_local_llm
+
+
+def build_prompt(user_query: str) -> str:
+    # 把用户模糊需求,和可调用工具组装成 严格 Prompt
+    prompt = f"""
+你是一个智能电脑桌面管家。你拥有以下三个可调用的动作：
+1. "scan_directory": 扫描指定文件夹，查看里面所有的文件列表。参数是 target_path。
+2. "find_duplicates": 扫描指定文件夹，使用 SHA-256 哈希算法揪出重复文件。参数是 target_path。
+3. "chat": 如果用户的输入只是日常打招呼、提问或闲聊，不需要操作电脑文件，选择此动作。
+【严格输出规范】
+你必须且只能输出严格的纯 JSON 格式，绝不允许包含任何开场白、废话或 markdown 标记。
+JSON 结构必须严格符合以下定义：
+{{
+    "action": "scan_directory 或 find_duplicates 或 chat",
+    "target_path": "要操作的文件夹路径，默认填 .",
+    "reply_text": "如果 action 是 chat，在此写回复；否则留空字符串"
+}}
+用户当前指令："{user_query}"
+"""
+    return prompt
+
+
+def run_agent(user_query: str):
+    """
+    智能体大脑运转中枢：接收人话 -> 模型决策 -> 海关安检 -> 调动工具 -> 汇报结果
+    """
+    print(f"\n [用户指令]: {user_query}")
+    print("[思考中...] --> 呼叫本地模型")
+
+    # 组装考卷发给Ollama
+    prompt = build_prompt(user_query)
+    raw_reply = ask_local_llm(prompt)
+
+    # 清洗数据,剥去幻觉错误JSON
+    clean_json = raw_reply.strip()
+    clean_json = clean_json.removeprefix("```json")
+    clean_json = clean_json.removeprefix("```")
+    clean_json = clean_json.removesuffix("```")
+    clean_json = clean_json.strip()
+
+    # 送入 Pydantic 安检
+    try:
+        decision = AgentDecision.model_validate_json(clean_json)
+    except Exception as e:
+        print(f"[安检拦截] 模型输出违规: {e}")
+        print(f"模型原始吐出文字: {raw_reply}")
+        return
+
+    print(f"[决策完成] 动作: {decision.action} | 目标路径: {decision.target_path}")
+
+    # 根据通过决策,派发任务
+    if decision.action == "scan_directory":
+        print(f"--> 正在执行扫描: {decision.target_path} ....")
+        files = scan_directory(decision.target_path)
+        print(f"扫描完成! 共发现 {len(files)}个文件")
+        for f in files[:5]:
+            print(f"文件: {f['name']} {f['size_bytes']}字节")
+
+    elif decision.action == "find_duplicates":
+        print(f"--> 正在启动查重: {decision.target_path} ...")
+        dups = find_duplicate_files(decision.target_path)
+        print(f"查重完成! 共发现 {len(dups)}组重复文件")
+        for fp, paths in dups.items():
+            print(f"指纹: {fp[:16]}....")
+            for p in paths:
+                print(f"路径重复: {p}")
+
+    elif decision.action == "chat":
+        print(f"[回复]: {decision.reply_text}")
+
+
+if __name__ == "__main__":
+    print("=" * 50)
+    print("Local Desk 管家上线! ")
+    print("=" * 50)
+    while True:
+        user_text = input("\n 请输入你的指令 >")
+        # q/quit/exit/则退出
+        if user_text.strip().lower() in ["q", "quit", "exit"]:
+            print("bye~~~")
+            break
+
+        if not user_text.strip():
+            continue
+
+        run_agent(user_text)
