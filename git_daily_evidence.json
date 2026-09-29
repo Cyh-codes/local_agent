@@ -1,0 +1,72 @@
+{
+  "generated_at": "2026-09-29 17:07:08",
+  "total_commits": 4,
+  "total_files_changed": 7,
+  "total_lines_added": 233,
+  "total_lines_deleted": 34,
+  "net_lines_change": 199,
+  "top_modified_files": [
+    {
+      "file": "file_tools.py",
+      "changes": 127
+    },
+    {
+      "file": "agent_loop.py",
+      "changes": 86
+    },
+    {
+      "file": "plan.md",
+      "changes": 26
+    },
+    {
+      "file": "TODO.md",
+      "changes": 14
+    },
+    {
+      "file": "schema.py",
+      "changes": 11
+    },
+    {
+      "file": "test_llm.py",
+      "changes": 2
+    },
+    {
+      "file": "secret_a.txt",
+      "changes": 1
+    }
+  ],
+  "commit_summaries": [
+    {
+      "short_hash": "2fdaf54",
+      "date": "2026-09-29 17:06:40 +0800",
+      "message": "docs: mark D7 milestone as completed in TODO.md",
+      "added": 1,
+      "deleted": 1,
+      "files_count": 1
+    },
+    {
+      "short_hash": "4b85a14",
+      "date": "2026-09-29 17:06:28 +0800",
+      "message": "feat(agent): support real-time context injection & extension filtering in scan_directory",
+      "added": 45,
+      "deleted": 11,
+      "files_count": 3
+    },
+    {
+      "short_hash": "7d75377",
+      "date": "2026-09-29 11:46:49 +0800",
+      "message": "add plan and todo",
+      "added": 1,
+      "deleted": 0,
+      "files_count": 1
+    },
+    {
+      "short_hash": "ef66fde",
+      "date": "2026-09-29 11:46:17 +0800",
+      "message": "feat(agent): complete D5 safe trash & D6 tool-augmented file reading loop",
+      "added": 186,
+      "deleted": 22,
+      "files_count": 6
+    }
+  ]
+}

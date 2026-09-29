@@ -8,7 +8,7 @@
 | **09/17** | `pathlib` 目录递归扫描 + 8KB分块 SHA-256 哈希计算 + 字典分组查重算法 | `file_tools.py` | ✅ 已完成 |
 | **09/18** | Pydantic v2 强类型约束 + 打造首版 Agent 动作决策与执行中枢 | `schema.py`, `agent_loop.py` | ✅ 已完成 |
 | **09/20** | 集成 `send2trash` 安全回收站 + 差异预览 + HITL 人工确认刹车系统 | `file_tools.py`, `plan.md` | ✅ 已完成 |
-| **09/29** | 安全文档读取器(防爆截断+编码降级) + 两阶段 Agent 总结提炼闭环 (D6) | `file_tools.py`, `agent_loop.py`, `schema.py` | ✅ 已完成 |
+| **09/29** | 安全文档读取器 + 时间感知注入 + 后缀过滤 + Git证据链统计 (D6-D8) | `agent_loop.py`, `git_tools.py` | ✅ 已完成 |
 
 ---
 
@@ -25,7 +25,7 @@
 - [x] **D7**：第一阶段里程碑收官：跑通第一个端到端文件分类/查重自动化闭环 (时间感知+后缀过滤+安全HITL)
 
 ### 第二阶段：数据证据链与安全执行引擎 (09/18 ～ 09/24)
-- [ ] **D8**：Git 提交记录与代码变更统计 (`git log --numstat`)
+- [x] **D8**：Git 提交记录与代码变更统计 (`git log --numstat`，生成 `git_daily_evidence.json`)
 - [ ] **D9**：本地应用时长与活动数据聚合
 - [ ] **D10**：基于真实数据生成 Markdown 工作日报
 - [ ] **D11**：Obsidian 本地笔记 Vault 自动写入
