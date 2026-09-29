@@ -21,6 +21,11 @@ class AgentDecision(BaseModel):
         default=".", description="操作目标文件夹路径: 默认当前目录"
     )
 
+    # 文件后缀过滤，如 ".md", ".py"
+    filter_ext: str = Field(
+        default="", description="按文件后缀过滤，例如 '.md'、'.py'，若无需过滤则留空字符串"
+    )
+
     # 闲聊: chat: 回复放到这
     reply_text: str = Field(default="", description="不调用任何工具, 直接回复用户文字")
 

@@ -4,11 +4,12 @@ from pathlib import Path
 from send2trash import send2trash
 
 
-def scan_directory(folder_path: str) -> list[dict]:
+def scan_directory(folder_path: str, extension: str = "") -> list[dict]:
     """
     递归扫描指定目录下的所有文件，提取基础元数据。
 
     :param folder_path: 要扫描的文件夹路径字符串
+    :param extension: 可选的文件后缀过滤（如 '.md' 或 'md'），为空则扫描所有文件
     :return: 包含所有文件信息的字典列表，每个文件一个字典
     """
 
@@ -20,6 +21,11 @@ def scan_directory(folder_path: str) -> list[dict]:
         print(f"[警告] 路径不存在或不是有效目录:{folder_path}")
         return []
 
+    # 规范化后缀格式，如 'md' -> '.md'
+    target_ext = extension.strip().lower()
+    if target_ext and not target_ext.startswith("."):
+        target_ext = f".{target_ext}"
+
     file_list = []
 
     # rglob("*") 递归查找当前目录和所有子目录
@@ -30,6 +36,10 @@ def scan_directory(folder_path: str) -> list[dict]:
 
         # 收集文件,排除文件夹本身
         if item.is_file():
+            # 后缀过滤
+            if target_ext and item.suffix.lower() != target_ext:
+                continue
+
             # 提取文件 关键元数据
             file_info = {
                 "name": item.name,
