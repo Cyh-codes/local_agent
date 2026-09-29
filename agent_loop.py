@@ -1,4 +1,9 @@
-from file_tools import find_duplicate_files, scan_directory
+from file_tools import (
+    find_duplicate_files,
+    preview_and_clean_duplicates,
+    read_file_content,
+    scan_directory,
+)
 from schema import AgentDecision
 from test_llm import ask_local_llm
 
@@ -6,16 +11,18 @@ from test_llm import ask_local_llm
 def build_prompt(user_query: str) -> str:
     # 把用户模糊需求,和可调用工具组装成 严格 Prompt
     prompt = f"""
-你是一个智能电脑桌面管家。你拥有以下三个可调用的动作：
+你是一个智能电脑桌面管家。你拥有以下五个可调用的动作：
 1. "scan_directory": 扫描指定文件夹，查看里面所有的文件列表。参数是 target_path。
-2. "find_duplicates": 扫描指定文件夹，使用 SHA-256 哈希算法揪出重复文件。参数是 target_path。
-3. "chat": 如果用户的输入只是日常打招呼、提问或闲聊，不需要操作电脑文件，选择此动作。
+2. "find_duplicates": 扫描指定文件夹，使用 SHA-256 哈希算法揪出重复文件（仅查看，不删除）。参数是 target_path。
+3. "clean_duplicates": 扫描指定文件夹并清理重复文件（会弹出安全差异预览并请求人工确认）。参数是 target_path。
+4. "read_file": 读取并分析某个具体文本文件的内容。参数 target_path 必须填写具体文件名（如 "plan.md"）。
+5. "chat": 如果用户的输入只是日常打招呼、提问或闲聊，不需要操作电脑文件，选择此动作。
 【严格输出规范】
 你必须且只能输出严格的纯 JSON 格式，绝不允许包含任何开场白、废话或 markdown 标记。
 JSON 结构必须严格符合以下定义：
 {{
-    "action": "scan_directory 或 find_duplicates 或 chat",
-    "target_path": "要操作的文件夹路径，默认填 .",
+        "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 chat",
+    "target_path": "要操作的文件夹或文件路径，默认填 .",
     "reply_text": "如果 action 是 chat，在此写回复；否则留空字符串"
 }}
 用户当前指令："{user_query}"
@@ -67,6 +74,34 @@ def run_agent(user_query: str):
             print(f"指纹: {fp[:16]}....")
             for p in paths:
                 print(f"路径重复: {p}")
+
+    elif decision.action == "clean_duplicates":
+        print(f"--> 正在启动重复文件安全清理: {decision.target_path} ...")
+        dups = find_duplicate_files(decision.target_path)
+        preview_and_clean_duplicates(dups)
+
+    elif decision.action == "read_file":
+        print(f"--> 读取目标文件: {decision.target_path}")
+        file_text = read_file_content(decision.target_path)
+
+        # 防御: 读取失败拦截
+        if file_text.startswith("[错误]"):
+            print(file_text)
+            return
+
+        # 智能提炼,大模型分析总结
+        print("[阅读提炼中...] --> 文件读取成功,正在让大模型分析总结...")
+        analysis_prompt = f"""
+        你是一个专业的电脑智能管家。请根据下方提供的文件内容，针对用户的指令做出清晰、条理分明的回答或总结。
+        【用户指令】："{user_query}"
+        【文件内容】（来自 {decision.target_path}）：
+        \"\"\"
+        {file_text}
+        \"\"\"
+        请给出你的回答：
+        """
+        final_summary = ask_local_llm(analysis_prompt)
+        print(f"\n [报告]: \n {final_summary.strip()}")
 
     elif decision.action == "chat":
         print(f"[回复]: {decision.reply_text}")

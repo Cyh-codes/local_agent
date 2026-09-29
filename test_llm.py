@@ -15,7 +15,7 @@ def ask_local_llm(prompt: str, model: str = "qwen2.5:7b") -> str:
     }
 
     # 发送POST请求(数据包递给ollama),设置60秒防止卡死
-    response = requests.post(url, json=payload, timeout=60)
+    response = requests.post(url, json=payload, timeout=600)
 
     # 把服务端返回的 JSON 转为字典
     result_data = response.json()

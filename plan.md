@@ -37,7 +37,7 @@ flowchart TD
 
 ## 三、下午实战任务清单（步步为营）
 
-### 任务 1：安装并认识 `send2trash` 依赖
+### 任务 1：安装并认识 `send2trash` 依赖 ✅ [已完成]
 - **操作**：在 `.venv` 环境中安装：
   ```powershell
   python -m pip install send2trash
@@ -46,7 +46,7 @@ flowchart TD
 
 ---
 
-### 任务 2：在 `file_tools.py` 中增加两把安全武器
+### 任务 2：在 `file_tools.py` 中增加两把安全武器 ✅ [已完成]
 1. **武器一：`safe_delete_file(file_path: str) -> bool`**
    - 接收一个文件路径，调用 `send2trash` 安全丢入回收站；
    - 包含异常捕获（防止文件正被其他软件占用）。
@@ -58,7 +58,7 @@ flowchart TD
 
 ---
 
-### 任务 3：在 `schema.py` 扩充动作白名单
+### 任务 3：在 `schema.py` 扩充动作白名单 ✅ [已完成]
 - 在 `AgentDecision` 的 `Literal` 中增加新动作：
   ```python
   action: Literal["scan_directory", "find_duplicates", "clean_duplicates", "chat"]
@@ -66,7 +66,7 @@ flowchart TD
 
 ---
 
-### 任务 4：在 `agent_loop.py` 串联完整闭环
+### 任务 4：在 `agent_loop.py` 串联完整闭环 ✅ [已完成]
 - 当用户说：“帮我清理重复文件”或“把重复的删掉”；
 - 模型做出决策：`clean_duplicates`；
 - 调度中心调用查重 $\rightarrow$ 弹出差异预览 $\rightarrow$ 等待人类按 `y` $\rightarrow$ 移入回收站！
@@ -75,9 +75,19 @@ flowchart TD
 
 ## 四、下午验收标准（成功标志）
 
-1. 制造两个测试文件（`test_1.txt` 和 `test_2.txt`，内容相同）；
-2. 告诉管家：*“帮我清理重复文件”*；
-3. 终端清晰列出：
+- [x] 1. 制造两个测试文件（`test_1.txt` 和 `test_2.txt`，内容相同）；
+- [x] 2. 告诉管家：*“帮我清理重复文件”*；
+- [x] 3. 终端清晰列出：
    - 🟢 保留: `test_1.txt`
    - 🔴 移入回收站: `test_2.txt`
-4. 终端弹出确认提示，敲 `y` 后，在 **Windows 桌面回收站** 里亲眼看到 `test_2.txt` 躺在里面，随时可以右键“还原”！
+- [x] 4. 终端弹出确认提示，敲 `y` 后，在 **Windows 桌面回收站** 里亲眼看到 `test_2.txt` 躺在里面，随时可以右键“还原”！
+- [x] 5. 成功验证 HITL 拦截机制（敲 `n` 成功中止操作，避免环境误删）。
+
+---
+
+## 五、新增里程碑：D6 文档安全读取与两阶段总结闭环 ✅ [已全部达成]
+
+- [x] **武器扩展**：`file_tools.py` 新增 `read_file_content`（UTF-8/GBK 双重降级 + 2000 字符上下文防爆截断）。
+- [x] **安检升级**：`schema.py` 扩充 `read_file` 动作与目标路径支持。
+- [x] **Agent 闭环**：`agent_loop.py` 实现“意图解析 $\rightarrow$ 提取文件 $\rightarrow$ 喂回大模型 $\rightarrow$ 智能总结输出”两阶段工具增强回路。
+- [x] **真机验收**：端到端成功解析指令 *“读一读我的plan.md,给出总结”*，并稳定输出条理清晰的结构化总结报告！

@@ -1,6 +1,8 @@
 import hashlib
 from pathlib import Path
 
+from send2trash import send2trash
+
 
 def scan_directory(folder_path: str) -> list[dict]:
     """
@@ -22,6 +24,10 @@ def scan_directory(folder_path: str) -> list[dict]:
 
     # rglob("*") 递归查找当前目录和所有子目录
     for item in target_dir.rglob("*"):
+        # 排除关键系统/环境目录（防止扫描并误删 .git、.venv、__pycache__）
+        if any(part in [".git", ".venv", "__pycache__"] for part in item.parts):
+            continue
+
         # 收集文件,排除文件夹本身
         if item.is_file():
             # 提取文件 关键元数据
@@ -101,6 +107,111 @@ def find_duplicate_files(folder_path: str) -> dict[str, list[str]]:
     return duplicates
 
 
+def safe_delete_file(file_path: str) -> bool:
+    """
+    将指定文件安全移入操作系统回收站（非硬删除，随时可还原）。
+    :param file_path: 待删除文件的路径
+    :return: True 表示成功丢入回收站，False 表示删除失败
+    """
+    path_obj = Path(file_path)
+    # 1,防御检查
+    if not path_obj.exists():
+        print(f"[警告] 文件不存在,跳过 {file_path}")
+        return False
+
+    try:
+        # 调用底层接口, resolve()转为绝对物理路径
+        send2trash(str(path_obj.resolve()))
+        print(f"[已移入回收站]--> {path_obj.name}")
+        return True
+    except Exception as e:
+        print(f"[错误] 无法删除文件 {path_obj.name}: {e}")
+        return False
+
+
+def preview_and_clean_duplicates(duplicates: dict[str, list[str]]) -> int:
+    """
+    展示重复文件清理的差异预览（Diff Preview），并触发人工确认（HITL）。
+    每组重复文件中，默认第 1 个作为原件保留，其余标记为待清理副本。
+    :param duplicates: find_duplicate_files 返回的查重字典
+    :return: 实际成功清理的文件数量
+    """
+    if not duplicates:
+        print("\n [attention] 没有重复文件,无需清理")
+        return 0
+    to_keep = []
+    to_delete = []
+
+    # 自动规划,保留一个
+    for fp, paths in duplicates.items():
+        to_keep.append(paths[0])
+        for copy_path in paths[1:]:
+            to_delete.append(copy_path)
+
+    # 打印差异预览
+    print("\n" + "=" * 50)
+    print("[Diff Preview] 重复文件清理规划")
+    print("=" * 50)
+    print(f"发现 {len(duplicates)}组重复文件,规划如下: ")
+
+    print("\n [原件] 不动")
+    for p in to_keep:
+        print(f" 保留--> {p}")
+
+    print("\n [副件] 移入回收站")
+    for d in to_delete:
+        print(f" 清理 --> {d}")
+
+    # 人工审核
+    confirm = input("\n [注意] 核对预览,是否确认删除以上副本? (y/n)").strip().lower()
+
+    if confirm != "y":
+        print("[取消] 文件不动")
+        return 0
+    print("\n [得到许可] --> 安全移入回收站...")
+    success_count = 0
+    for d in to_delete:
+        if safe_delete_file(d):
+            success_count += 1
+
+    print(f"\n [完成] 共将 {success_count}个 副本移入回收站")
+    return success_count
+
+
+def read_file_content(file_path: str, max_chars: int = 2000) -> str:
+    """
+    安全读取文本文件内容，支持编码自动降级，并内置防爆截断器。
+    :param file_path: 目标文本文件路径
+    :param max_chars: 允许读取的最大字符数（默认 2000 字符，防爆上下文）
+    :return: 提取出的纯文本内容
+    """
+    path_obj = Path(file_path)
+
+    # 防御检查: 存在且是文件
+    if not path_obj.exists() or not path_obj.is_file():
+        return f"[错误] 文件不存在或文件不有效: {file_path}"
+
+    content = ""
+    # utf-8 失败则gbk
+    try:
+        content = path_obj.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        try:
+            content = path_obj.read_text(encoding="gbk", errors="ignore")
+        except Exception as e:
+            return f"[错误] 文件编码无法解析: {e}"
+
+    # 上下文分段分析
+    if len(content) > max_chars:
+        truncated = content[:max_chars]
+        return (
+            truncated
+            + f"\n\n [提示: 文件内通过过长 共{len(content)}, 一般截取 {max_chars} 供分析]"
+        )
+
+    return content
+
+
 if __name__ == "__main__":
     print("=" * 50)
     print("【实战测试：抓出电脑里的重复文件】")
@@ -122,3 +233,7 @@ if __name__ == "__main__":
         for p in paths:
             print(f"   🚩 重复文件: {p}")
         print("-" * 40)
+
+    # 3. 启动实战测试：安全清理与人工确认（HITL）
+    if dup_results:
+        preview_and_clean_duplicates(dup_results)

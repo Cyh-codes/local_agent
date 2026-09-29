@@ -10,8 +10,10 @@ class AgentDecision(BaseModel):
     """
 
     # 动作可选项
-    action: Literal["scan_directory", "find_duplicates", "chat"] = Field(
-        description="要执行的动作: scan_directory(扫描文件), find_duplicates(查重), chat(闲聊)"
+    action: Literal[
+        "scan_directory", "find_duplicates", "clean_duplicates", "read_file", "chat"
+    ] = Field(
+        description="要执行的动作: scan_directory(扫描文件), find_duplicates(仅查重), clean_duplicates(查重并安全清理), read_file(读取文本文件内容), chat(闲聊)"
     )
 
     # 路径为默认当前目录 "."
