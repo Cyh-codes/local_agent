@@ -1,96 +1,92 @@
-# 🛡️ LocalDesk Agent 下一步攻坚计划：安全刹车系统 (HITL + 回收站)
+# 🚀 LocalDesk Agent 核心突围战役：原生 ReAct 多步自主思考循环
 
-> 📌 **状态（2026-10-08）**：本文档所有任务**均已完成**（HITL 确认 + `send2trash` 回收站 + 文档安全读取闭环，见文末第五节）。
-> 本文档作为**历史计划存档**保留，不再更新。**当前进度与后续排期请看 [`TODO.md`](./TODO.md)。**
-
-> **制定时间**：2026-09-20 上午  
-> **预计耗时**：30 ～ 45 分钟（下午完成）  
-> **对应规划**：`LocalDesk_Agent.md` 中的 **D5 (扩展: 安全回收)** 与 **D12 (沙箱与 HITL 人工确认)**
+> **制定时间**：2026-10-09  
+> **预计耗时**：1 ～ 2 天（10/09 ～ 10/10 彻底攻坚）  
+> **战略定位**：**撕下“单步动作路由器”的局限，让 LocalDesk 真正蜕变为能够自我规划、连续调用工具的自主智能体（Autonomous Agent）！**  
+> **对齐方案**：`D:/dev/计划/04_项目攻坚_端侧Agent与大厂网关/02_项目一_LocalDesk端侧Agent重构升级方案.md`
 
 ---
 
-## 一、为什么要做这个？（核心背景与痛点）
+## 一、 核心痛点与攻坚背景（为什么必须升级？）
 
-目前我们的 Agent 已经能够精准找出电脑里的重复文件，但如果用户下达指令：
-> *“帮我把这些重复的文件清理掉，每组只保留一份原件！”*
+目前我们的 Agent 已经拥有了强大的底层武器：
+- `file_tools.py`（文件扫描、哈希查重、安全删除、文档安全读取）；
+- `git_tools.py`（代码变更统计）；
+- `schema.py`（Pydantic v2 安检）。
 
-**绝对不能让程序直接调用 `os.remove()` 物理粉碎文件！**
-- 万一大模型选错了文件、万一路径判断失误，用户的真实代码和数据就会永远丢失！
-- 大厂 AI 架构的核心壁垒是 **“可信与受控”**，必须在写操作前设置两道安全防线。
+**但是，当前代码存在一个致命短板——它是一个“单步意图路由器（One-shot Dispatcher）”：**
+```
+用户提问 ➔ 模型做 1 次决策 ➔ Python 执行 1 个动作 ➔ 程序强制退出！
+```
+
+### 🔴 典型失败场景：
+如果用户下达一个复合指令：
+> *“帮我看看当前目录下有哪些文件，如果里面有 plan.md，读一下并告诉我写了什么”*
+
+当前程序会彻底崩溃或只能执行一半：
+- 它只能选择“扫描”，扫描完就退出了，根本没有下一步；
+- 或者它凭空猜测去读文件，而不知道磁盘真实存在什么。
+
+**只要给程序注入 `while` 循环，将工具执行结果作为 Observation（观察）反馈给模型记忆，它就能连续自主思考，彻底质变为工业级 Agent！**
 
 ---
 
-## 二、核心安全防线设计（原理拆解）
+## 二、 原生 ReAct 状态循环架构设计
 
 ```mermaid
 flowchart TD
-    User(["用户指令：请求清理重复文件"]) --> Decision["大模型决策：clean_duplicates"]
+    User(["用户指令：复合任务"]) --> Init["初始化 messages 会话历史<br>[{'role': 'user', 'content': query}]"]
+    Init --> Loop{"进入 while 循环<br>(step < max_steps)"}
     
-    Decision --> Diff["第一道防线：差异预览 (Diff Preview)<br>• 自动规划：第 1 个作为原件【保留】<br>• 其余所有副本标记为【清理】<br>• 在终端打印清晰对比清单，绝不擅自行动"]
+    Loop --> LLM["🧠 调用本地 7B 模型推理 (携带当前全部 messages)"]
     
-    Diff --> HITL{"第二道防线：人工确认 (HITL)<br>程序彻底暂停，询问：<br>确认将上述副本移入回收站吗？(y/n)"}
+    LLM --> Decision{"模型返回结果类型"}
     
-    HITL -- "输入 y (确认)" --> Trash["第三道防线：安全回收站 (send2trash)<br>调用 Windows 底层 API 移入桌面垃圾桶，随时可还原"]
-    HITL -- "输入 n 或回车 (取消)" --> Abort(["终止操作：文件原封不动保留"])
+    Decision -->|A: 判定任务已完成 / 给出最终回答| FinalAns["🎉 输出最终结果，优雅退出循环"]
     
-    Trash --> Done(["清理完成，输出处理报告"])
+    Decision -->|B: 判定需要调用工具 (tool_call)| Exec["⚙️ 调度执行本地 Python 工具<br>(scan_dir / read_file / git_log / clean)"]
+    
+    Exec --> Obs["👀 捕获执行结果 (Observation)<br>（带防爆截断与异常捕获）"]
+    
+    Obs --> Append["📝 将观察结果追加进 messages 历史<br>[{'role': 'user', 'content': f'工具执行结果: {Obs}'}]"]
+    
+    Append -->|喂回模型记忆，启动下一轮思考| Loop
 ```
 
 ---
 
-## 三、下午实战任务清单（步步为营）
+## 三、 本次战役 4 步实操任务清单
 
-### 任务 1：安装并认识 `send2trash` 依赖 ✅ [已完成]
-- **操作**：在 `.venv` 环境中安装：
-  ```powershell
-  python -m pip install send2trash
-  ```
-- **原理**：它是跨平台的回收站操作库。在 Windows 下它会调用系统的 `SHFileOperationW` API，把文件安全丢进桌面回收站，而不是直接在磁盘上清空扇区。
-
----
-
-### 任务 2：在 `file_tools.py` 中增加两把安全武器 ✅ [已完成]
-1. **武器一：`safe_delete_file(file_path: str) -> bool`**
-   - 接收一个文件路径，调用 `send2trash` 安全丢入回收站；
-   - 包含异常捕获（防止文件正被其他软件占用）。
-2. **武器二：`preview_and_clean_duplicates(duplicates: dict)`**
-   - 遍历查重字典：每组重复文件中，把**第 1 个文件标为“保留原件”**，后面的文件标为**“待清理副本”**；
-   - 终端打印清单；
-   - **HITL 机制**：`confirm = input("⚠️ 确认移入回收站吗？(y/n): ")`；
-   - 只有用户敲 `y`，才调用 `safe_delete_file` 执行清理！
-
----
-
-### 任务 3：在 `schema.py` 扩充动作白名单 ✅ [已完成]
-- 在 `AgentDecision` 的 `Literal` 中增加新动作：
+### 任务 1：统一工具协议与 Schema 规范
+- 在 `schema.py` 中，定义标准的工具调用输出结构：
   ```python
-  action: Literal["scan_directory", "find_duplicates", "clean_duplicates", "chat"]
+  class ToolCallDecision(BaseModel):
+      thought: str = Field(description="模型的思考过程（我当前看到了什么，下一步打算做什么）")
+      action: Literal["scan_directory", "find_duplicates", "clean_duplicates", "read_file", "git_summary", "finish"]
+      target_path: str = Field(default=".")
+      final_answer: str = Field(default="", description="当 action 是 finish 时，填写的最终回复")
   ```
 
----
+### 任务 2：重构 `agent_loop.py` 的执行引擎
+- 将单次 `run_agent(user_query)` 升级为 **`while step < max_steps`** 循环控制；
+- 维护一个全局状态列表 `messages: list[dict]`；
+- 每次工具执行的结果（文件列表、文件内容、Git统计数据），作为下一轮的用户反馈追加进 `messages`。
 
-### 任务 4：在 `agent_loop.py` 串联完整闭环 ✅ [已完成]
-- 当用户说：“帮我清理重复文件”或“把重复的删掉”；
-- 模型做出决策：`clean_duplicates`；
-- 调度中心调用查重 $\rightarrow$ 弹出差异预览 $\rightarrow$ 等待人类按 `y` $\rightarrow$ 移入回收站！
+### 任务 3：引入安全熔断机制（防死循环与 Token 爆炸）
+- 设置 `max_steps = 5`（最多允许自主思考执行 5 轮，防止模型卡在死循环中狂耗电量）；
+- 每次追加 Observation 时严格应用字符截断保护（不超过 2000 字符）。
 
----
-
-## 四、下午验收标准（成功标志）
-
-- [x] 1. 制造两个测试文件（`test_1.txt` 和 `test_2.txt`，内容相同）；
-- [x] 2. 告诉管家：*“帮我清理重复文件”*；
-- [x] 3. 终端清晰列出：
-   - 🟢 保留: `test_1.txt`
-   - 🔴 移入回收站: `test_2.txt`
-- [x] 4. 终端弹出确认提示，敲 `y` 后，在 **Windows 桌面回收站** 里亲眼看到 `test_2.txt` 躺在里面，随时可以右键“还原”！
-- [x] 5. 成功验证 HITL 拦截机制（敲 `n` 成功中止操作，避免环境误删）。
+### 任务 4：端到端复合任务真机验收
+- 输入测试指令：
+  > *“请帮我扫描当前目录，看看有没有以 .md 结尾的文件；如果存在 plan.md，把它读出来并用 3 点总结内容。”*
+- **验收合格标志**：
+  1. 第 1 轮：模型自主调用 `scan_directory`（过滤 `.md`）；
+  2. 第 2 轮：模型自主识别到 `plan.md` 存在，调用 `read_file`；
+  3. 第 3 轮：模型识别到内容已读出，action 选择 `finish`，输出条理清晰的 3 点总结！
 
 ---
 
-## 五、新增里程碑：D6 文档安全读取与两阶段总结闭环 ✅ [已全部达成]
+## 四、 验收成功标志与求职价值
 
-- [x] **武器扩展**：`file_tools.py` 新增 `read_file_content`（UTF-8/GBK 双重降级 + 2000 字符上下文防爆截断）。
-- [x] **安检升级**：`schema.py` 扩充 `read_file` 动作与目标路径支持。
-- [x] **Agent 闭环**：`agent_loop.py` 实现“意图解析 $\rightarrow$ 提取文件 $\rightarrow$ 喂回大模型 $\rightarrow$ 智能总结输出”两阶段工具增强回路。
-- [x] **真机验收**：端到端成功解析指令 *“读一读我的plan.md,给出总结”*，并稳定输出条理清晰的结构化总结报告！
+* 🏆 **技术亮点**：彻底摆脱 LangChain 依赖，用不到 150 行原生 Python 实现工业级 ReAct 循环。
+* 💼 **面试杀手锏**：现场演示复合任务自主拆解、多轮工具调用与错误自愈，彻底碾压只会调现成库的普通应聘者！
