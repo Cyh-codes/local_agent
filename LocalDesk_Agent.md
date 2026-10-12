@@ -90,27 +90,26 @@
 
 ```mermaid
 flowchart TD
-    User([用户自然语言输入]) --> Planner[Planner: 意图识别与任务拆解]
-    Planner --> LLM[本地 7B 量化模型]
-    LLM --> Schema[Pydantic 结构化 Action Plan]
+    User(["用户自然语言输入"]) --> Planner["Planner: 意图识别与任务拆解"]
+    Planner --> LLM["本地 7B 量化模型"]
+    LLM --> Schema["Pydantic 结构化 Action Plan"]
     
-    Schema --> Sandbox{安全校验与沙箱边界}
-    Sandbox -- 违规动作 --> Reject[拒绝执行并提示]
-    Sandbox -- 合规动作 --> Preview[生成 Diff 预览报告]
+    Schema --> Sandbox{"安全校验与沙箱边界"}
+    Sandbox -->|"违规动作"| Reject["拒绝执行并提示"]
+    Sandbox -->|"合规动作"| Preview["生成 Diff 预览报告"]
     
-    Preview --> Confirm{人工确认 (HITL)}
-    Confirm -- 取消 --> Abort[终止流程]
-    Confirm -- 确认 --> Executor[Executor 执行层]
+    Preview --> Confirm{"人工确认 (HITL)"}
+    Confirm -->|"取消"| Abort["终止流程"]
+    Confirm -->|"确认"| Executor["Executor 执行层"]
     
-    Executor --> Tool1[文件操作 / 回收站]
-    Executor --> Tool2[Git / 统计聚合器]
-    Executor --> Tool3[Playwright 网页采集]
-    Executor --> Tool4[Obsidian Vault 写入]
+    Executor --> Tool1["文件操作 / 回收站"]
+    Executor --> Tool2["Git / 统计聚合器"]
+    Executor --> Tool3["Playwright 网页采集"]
+    Executor --> Tool4["Obsidian Vault 写入"]
     
-    Executor --> UndoLog[(Undo Log / SQLite 审计表)]
-    Executor --> Result([输出最终结果 / 触发回滚])
+    Executor --> UndoLog[("Undo Log / SQLite 审计表")]
+    Executor --> Result(["输出最终结果 / 触发回滚"])
 ```
-
 ---
 
 ## 六、具体时间表：敏捷迭代与核心攻坚计划 (09/11 - 11/20)
@@ -213,18 +212,22 @@ gantt
 
 ## 七、必须做出的核心差异化
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│                    LocalDesk Agent 差异化壁垒                  │
-├──────────────────────────────────────────────────────────────┤
-│ 1. 本地优先 (Local-First)  │ 零云端依赖，私密数据不出本机          │
-│ 2. 确定性执行 (Deterministic)│ 算法处理哈希/文件，模型负责规划与摘要   │
-│ 3. 严格安全 (Safe & Undo)  │ 动作白名单 + 差异预览 + HITL + 一键撤销 │
-│ 4. 证据驱动 (Evidence-Based)│ 日报必须带真实 Git/系统证据，杜绝胡编   │
-│ 5. 量化可测 (Benchmarked)  │ 具备明确的时间对比与任务成功率评测数据 │
-└──────────────────────────────────────────────────────────────┘
-```
+```mermaid
+flowchart TD
+    title_diff["LocalDesk Agent 差异化壁垒"]
+    
+    b1["壁垒 1：本地优先 (Local-First)<br/>零云端依赖，私密数据不出本机"]
+    b2["壁垒 2：确定性执行 (Deterministic)<br/>算法处理哈希与文件，模型负责规划与摘要"]
+    b3["壁垒 3：严格安全 (Safe & Undo)<br/>动作白名单 + 差异预览 + HITL + 一键撤销"]
+    b4["壁垒 4：证据驱动 (Evidence-Based)<br/>日报必须带真实 Git与系统证据，杜绝胡编"]
+    b5["壁垒 5：量化可测 (Benchmarked)<br/>具备明确的时间对比与任务成功率评测数据"]
 
+    title_diff --> b1
+    title_diff --> b2
+    title_diff --> b3
+    title_diff --> b4
+    title_diff --> b5
+```
 1. **本地优先与隐私绝对合规**：所有分析、总结、索引、笔记均在端侧完成，联网仅限于明确指定的只读资讯采集。
 2. **小模型能力边界精准适配**：清晰划分 7B 与确定性代码的职责，杜绝将模型当作通用虚拟机使用。
 3. **闭环可审计与可逆性**：任何文件写入、移动、重命名均产生结构化日志，随时支持精确回滚。
@@ -295,26 +298,16 @@ gantt
 ---
 
 ## 十二、10 月 10 日后后续演进路线
+```mermaid
+flowchart TD
+    p1["【9.11 - 10.10 本期冲刺】<br/>(1) 本地 7B 模型基座 + 结构化 Action 解析<br/>(2) 文件智能扫描、查重、批量重命名与 Undo 事务<br/>(3) 证据化每日总结引擎 + Obsidian 本地笔记同步<br/>(4) Playwright 固定网站采集 + 10个标准评测集固化"]
+    
+    p2["【10 月中下旬：工程进阶与面试启动】<br/>(1) 引入 SQLite FTS5 + 向量混合检索 (Hybrid RAG)<br/>(2) 增加异步任务队列 (Asyncio / Celery 机制)<br/>(3) 针对 Python 后端 / AI 应用岗位全面开启简历投递与面试复盘"]
+    
+    p3["【11 月 - 12 月：多场景扩充与落地】<br/>(1) 扩展至多网站策略与本地知识库深度问答<br/>(2) 沉淀完整开源项目架构与技术博客，冲刺高质量实习/校招 Offer"]
 
+    p1 --> p2 --> p3
 ```
-【9.11 - 10.10 本期冲刺】
- ├── 本地 7B 模型基座 + 结构化 Action 解析
- ├── 文件智能扫描、查重、批量重命名与 Undo 事务
- ├── 证据化每日总结引擎 + Obsidian 本地笔记同步
- └── Playwright 固定网站采集 + 10个标准评测集固化
-               │
-               ▼
-【10 月中下旬：工程进阶与面试启动】
- ├── 引入 SQLite FTS5 + 向量混合检索 (Hybrid RAG)
- ├── 增加异步任务队列 (Asyncio / Celery 机制)
- └── 针对 Python 后端 / AI 应用岗位全面开启简历投递与面试复盘
-               │
-               ▼
-【11 月 - 12 月：多场景扩充与落地】
- ├── 扩展至多网站策略与本地知识库深度问答
- └── 沉淀完整开源项目架构与技术博客，冲刺高质量实习/校招 Offer
-```
-
 ---
 
 ## 十三、进阶拓展方案：端侧多模型分级协同与端云混合架构 (Tiered & Hybrid Architecture)
@@ -338,17 +331,16 @@ gantt
 
 ```mermaid
 flowchart TD
-    User([用户自然语言输入]) --> FastRouter["快脑 Router: qwen2.5-coder:7b<br>(0延迟解析意图, 提取工具参数, 触发确定性工具)"]
+    User(["用户自然语言输入"]) --> FastRouter["快脑 Router: qwen2.5-coder:7b<br>(0延迟解析意图, 提取工具参数, 触发确定性工具)"]
     
     FastRouter --> ActionCheck{"任务类型判定"}
-    ActionCheck -- "常规工具调用<br>(扫描/查重/清理)" --> FastExec["确定性算法快速执行并返回"]
+    ActionCheck -->|"常规工具调用<br>(扫描/查重/清理)"| FastExec["确定性算法快速执行并返回"]
     
-    ActionCheck -- "深度归纳/代码复盘<br>(日报/架构分析)" --> SlowBrain["慢脑 Thinker: qwen2.5:14b<br>(加载证据数据, 深度推理, 生成结构化长文)"]
+    ActionCheck -->|"深度归纳/代码复盘<br>(日报/架构分析)"| SlowBrain["慢脑 Thinker: qwen2.5:14b<br>(加载证据数据, 深度推理, 生成结构化长文)"]
     
-    FastExec --> Done([终端输出 / 落盘])
+    FastExec --> Done(["终端输出 / 落盘"])
     SlowBrain --> Done
 ```
-
 ---
 
 ### 3. 端云混合双轨制与隐私防线 (Hybrid Edge-Cloud)
