@@ -11,7 +11,8 @@
 | **09/29** | 安全文档读取器 + 时间感知注入 + 后缀过滤 + Git证据链统计 (D6-D8) | `agent_loop.py`, `git_tools.py` | ✅ 已完成 |
 | **10/09** | 项目时间线重对齐 + 启动原生 ReAct 多步自主思考循环战役 | `plan.md`, `TODO.md` | ✅ 已完成 |
 | **10/12** | **手敲攻克 D9：原生 ReAct 状态循环 + 防爆截断 + 换装 qwen2.5-coder:7b** | `schema.py`, `agent_loop.py`, `test_llm.py` | ✅ 已完成 |
-| **10/13** | **攻坚 D10：基于真实 Git 证据链自动生成 Markdown 技术开发日报** | `report_generator.py`, `git_tools.py`, `agent_loop.py` | 🚀 正在进行 |
+| **10/13** | **攻坚 D10：基于真实 Git 证据链自动生成 Markdown 技术开发日报** | `report_generator.py`, `git_tools.py`, `reports/` | ✅ 已完成 |
+| **10/13** | **启动 D11：操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)** | `undo_manager.py`, `file_tools.py`, `schema.py` | 🚀 正在进行 |
 
 ---
 
@@ -30,12 +31,16 @@
 ### 第二阶段：核心 ReAct 状态循环与安全执行引擎 (10/09 ～ 10/22 攻坚进行中 🎯)
 - [x] **D8**：Git 提交记录与代码变更统计 (`git log --numstat`，生成 `git_daily_evidence.json`)
 - [x] **D9**：**原生多步 ReAct 自主状态循环**（`for step in range(1, max_steps + 1)`，工具观察 Observation 喂回记忆，防爆截断，换装 `qwen2.5-coder:7b`）✅
-  - [ ] **D9.1【小模型护栏补丁 · 破除死循环】**：
-    - [ ] `test_llm.py`：注入 Ollama `options`（`num_ctx: 8192` 扩容防截断，`temperature: 0.1` 抑制幻觉）
-    - [ ] `agent_loop.py`：优化长文本截断策略（首尾切片 300+300 字，防止长文档挤爆 7B 注意力）
-    - [ ] `agent_loop.py`：增加 Runtime 状态机去重拦截（连续重复读取同文件时硬拦截，强行唤醒 `finish` 总结）
-- [ ] **D10【今日核心】**：**基于真实数据（Git + 本地活动）自动生成 Markdown 技术开发日报**（证据提取 ➔ 深度总结 ➔ 自动持久化落盘）🎯
-- [ ] **D11**：操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)
+  - [x] **D9.1【小模型护栏补丁 · 破除死循环】**：
+    - [x] `test_llm.py`：注入 Ollama `options`（`num_ctx: 8192` 扩容防截断，`temperature: 0.1` 抑制幻觉）
+    - [x] `agent_loop.py`：优化长文本截断策略（首尾切片 300+300 字，防止长文档挤爆 7B 注意力）
+    - [x] `agent_loop.py`：增加 Runtime 状态机去重拦截（连续重复读取同文件时硬拦截，强行唤醒 `finish` 总结）
+- [x] **D10**：**基于真实数据（Git + 本地活动）自动生成 Markdown 技术开发日报**（证据提取 ➔ 深度总结 ➔ 自动持久化落盘）✅
+- [ ] **D11【当前核心】**：**操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)** 🎯
+  - [ ] **D11.1【原子事务模型】**：设计 `TransactionRecord` 契约与 `.undo_log.json` 栈存储（由用户独立手敲）
+  - [ ] **D11.2【Undo 核心引擎】**：编写 `undo_manager.py`，实现单步撤销 `undo_last()` 与逆向恢复算法
+  - [ ] **D11.3【工具集成与安检】**：在 `file_tools.py` 写操作中注入事务记录，并在 `schema.py` / `agent_loop.py` 挂载 `undo` 动作
+  - [ ] **D11.4【端到端实操验收】**：模拟文件重命名/归档后，通过 Agent 自然语言一键无损撤销还原
 - [ ] **D12**：沙箱目录限制 + 危险指令拦截加固 (安全红线)
 - [ ] **D13**：Obsidian 本地笔记 Vault 自动写入与关联
 - [ ] **D14**：第二阶段功能全量联调与状态机验收

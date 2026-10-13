@@ -1,29 +1,32 @@
-# 🚀 LocalDesk Agent 核心突围战役：D10 基于 Git 真实证据链的技术开发日报生成器
+# 🚀 LocalDesk Agent 核心突围战役：D11 操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)
 
 > **制定时间**：2026-10-13  
-> **预计耗时**：1 天（10/13 今日重点攻坚）  
-> **战略定位**：**彻底杜绝 LLM 编造虚假空话！利用真实的 Git 提交记录与 `--numstat` 代码行数变动量化证据，实现高可信、端到端的 Markdown 开发日报自动生成与持久化落盘！**  
-> **对齐方案**：`D:/dev/计划/04_项目攻坚_端侧Agent与大厂网关/02_项目一_LocalDesk端侧Agent重构升级方案.md`
+> **预计耗时**：1 天（D11 专项攻坚）  
+> **战略定位**：**彻底攻克端侧 Agent 破坏性操作的安全信任屏障！构建类似数据库 WAL（Write-Ahead Logging）与操作系统撤销机制的原子事务日志与一键 Undo 恢复中枢！**  
+> **对齐方案**：`D:/dev/计划/04_项目攻坚_端侧Agent与大厂网关/02_项目一_LocalDesk端侧Agent重构升级方案.md` 与 `LocalDesk_Agent.md`
 
 ---
 
 ## 一、 核心痛点与攻坚背景（为什么做这项功能？）
 
-### 🔴 传统痛点：
-1. **工程师手写日报的痛苦**：每天下班前要费脑回忆改了哪些文件、写了哪些功能，容易遗漏细节或写成流水账；
-2. **传统 AI 写日报的致命缺陷（虚假幻觉）**：如果没有给大模型喂入真实的数据证据，大模型会天马行空胡编不存在的功能和代码，在严谨的技术团队中毫无价值。
+### 🔴 传统痛点（为什么用户不敢放心使用桌面 Agent？）：
+1. **破坏性写操作的失控恐慌**：桌面 Agent 具备重命名、移动、分类和删除文件的能力。一旦模型产生幻觉，误移或批量误重命名了几十个重要文件，用户将面临灾难性后果；
+2. **缺乏状态恢复手段**：普通脚本或初级 Agent 执行完文件写操作后即“落子无悔”，缺乏版本状态与逆向操作记录，无法实现原子撤销；
+3. **面试关键区分度**：初级开发者只能演示简单的“文件重命名脚本”，而具备资深工程意识的开发者会设计**安全事务保护、逆向补偿动作（Compensating Action）与审计日志**。
 
-### 🟢 我们的解法（硬核“证据链驱动”）：
+### 🟢 我们的解法（原子事务日志 + 逆向补偿 Undo）：
 ```
-Git 仓库底层 (git log --numstat)
+Agent 执行文件写操作 (如重命名/移动)
    ⬇️
-git_tools.py 结构化证据聚合 (文件数/增删行数/Commit列表)
+事务前置校验 ➔ 构造逆向动作 (Reverse Action) 元数据
    ⬇️
-report_generator.py 提示词注入 + 本地大模型深度分析提炼
+追加写入本地原子日志 (.undo_log.json / undo_history)
    ⬇️
-reports/daily_report_YYYY-MM-DD.md 自动格式化落盘
+执行真实磁盘操作 (pathlib.Path.rename)
    ⬇️
-ReAct Agent 一键自然语言自主调度 ("帮我根据今天的代码提交生成一份技术日报")
+用户/智能体触发 "帮我撤销刚才的操作" (Undo)
+   ⬇️
+undo_manager.py 弹出栈顶事务 ➔ 逆向补偿恢复 ➔ 更新日志
 ```
 
 ---
@@ -32,62 +35,73 @@ ReAct Agent 一键自然语言自主调度 ("帮我根据今天的代码提交�
 
 ```mermaid
 flowchart TD
-    User(["用户指令：'生成今天的技术开发日报'"]) --> Loop["Agent 多轮 ReAct 思考循环"]
-    
-    Loop --> Decision{"Action 决策判断"}
-    
-    Decision -->|调用 generate_daily_report| Tool["调度 report_generator.py"]
-    
-    Tool --> GitFetch["1. 提取今日 Git 提交与变更行数<br>(get_git_log_numstat)"]
-    GitFetch --> Aggregate["2. 聚合量化事实<br>(aggregate_git_evidence)"]
-    Aggregate --> LLMSummary["3. 呼叫本地 qwen2.5-coder:7b<br>按严谨技术模板提炼 Markdown 日报"]
-    LLMSummary --> SaveDisk["4. 自动创建 reports/ 目录<br>保存为 daily_report_YYYY-MM-DD.md"]
-    
-    SaveDisk --> Obs["5. 返回 Observation: '日报已生成，路径: reports/...'"]
-    Obs --> Loop
-    Loop --> FinalAns["🎉 智能体完成汇报，打印日报摘要"]
+    subgraph Execution ["⚙️ 1. 事务拦截与操作落盘"]
+        Action["Agent 或用户触发写操作<br>(例如: 重命名 a.txt -> b.txt)"]
+        TxRecord["构造事务元数据<br>{tx_id, type='rename', src, dst, timestamp}"]
+        LogSave["写入持久化栈: .undo_log.json"]
+        DiskOp["物理文件执行安全移动/重命名"]
+        
+        Action --> TxRecord --> LogSave --> DiskOp
+    end
+
+    subgraph Rollback ["🔄 2. 原子 Undo 撤销与回滚"]
+        UserUndo(["用户指令: '刚才整理错了，帮我撤销回滚'"]) --> AgentLoop["ReAct 循环识别意图"]
+        AgentLoop --> ToolCall["调用 tool_undo_operation()"]
+        ToolCall --> PopTx["弹出栈顶最近一条事务"]
+        
+        PopTx --> Check{"目标路径冲突检测"}
+        Check -->|无冲突| ReverseExec["逆向执行补偿动作<br>(将 b.txt 移回 a.txt)"]
+        Check -->|目标已被占用/源文件丢失| SafeFail["抛出安全异常 / 保护现场"]
+        
+        ReverseExec --> UpdateLog["更新事务日志状态为 'rolled_back'"]
+        UpdateLog --> Feedback["返回 Observation: '成功撤销第 tx_id 号操作'"]
+        SafeFail --> Feedback
+    end
+
+    style Execution fill:#e8f5e9,stroke:#2e7d32,stroke-width:1.5px
+    style Rollback fill:#e1f5fe,stroke:#0288d1,stroke-width:1.5px
+    style Check fill:#fff3e0,stroke:#f57c00,stroke-width:1.5px
 ```
 
 ---
 
-## 三、 本次战役 4 步实操任务清单
+## 三、 本次战役 4 步实操任务清单（骨架填空与手敲节奏）
 
-### 任务 1：编写日报核心生成器模块 `report_generator.py`
-- 调用 `git_tools.py` 提取今日（`since="today"`）的代码提交与变动行数；
-- 容错防御：如果今日暂无提交，自动降级提取最近 3 次提交或提示用户；
-- 组装包含真实量化指标（净增代码行数、涉及文件数、核心功能点）的专业 Prompt；
-- 呼叫本地 `qwen2.5-coder:7b` 生成标准 Markdown 格式报告；
-- 自动保存到 `reports/daily_report_YYYY-MM-DD.md`。
+### 任务 1：设计事务模型与日志中枢 `undo_manager.py`
+- 定义结构化事务字典 / Pydantic 模型 `TransactionRecord`：
+  - `tx_id`: 唯一事务流水号（如 UUID 或时间戳递增）；
+  - `action_type`: `"rename"` | `"move"` | `"batch_move"`；
+  - `forward_payload`: 正向操作参数（`{"src": "...", "dst": "..."}`）；
+  - `reverse_payload`: 逆向补偿参数（`{"src": "...", "dst": "..."}`）；
+  - `timestamp`: 操作记录时间；
+  - `status`: `"committed"` | `"rolled_back"`。
+- 实现 `log_transaction(tx: dict)`：将事务追加保存到当前或指定目录下的 `.undo_log.json`。
+- 实现 `get_last_transaction()`：获取栈顶最近一次有效事务。
 
-### 任务 2：扩展 `schema.py` 决策契约图纸
-- 在 `ToolCallDecision.action` 的 `Literal` 白名单中，追加 `"generate_daily_report"`：
-  ```python
-  action: Literal[
-      "scan_directory",
-      "find_duplicates",
-      "clean_duplicates",
-      "read_file",
-      "generate_daily_report",  # 👈 新增武器
-      "finish"
-  ]
-  ```
+### 任务 2：实现核心回滚引擎 `undo_last_operation(steps: int = 1)`
+- 读取 `.undo_log.json` 中最后 $N$ 次已提交且未回滚的事务；
+- **防御性安检（Safety Checks）**：
+  - 检查逆向源文件是否存在（是否已被外界误删或移动）；
+  - 检查逆向目标位置是否已有同名文件碰撞（防止覆盖其他新文件）；
+- 执行物理逆向还原（`shutil.move` / `path.rename`）；
+- 标记该事务已回滚，并持久化回盘。
 
-### 任务 3：在 `agent_loop.py` 中挂载工具与更新提示词
-- 在 `build_prompt` 的工具清单和守则中，添加 `generate_daily_report` 的说明；
-- 在 `run_agent` 的 `if-elif` 工具派发分支中，挂载该函数并捕获环境观察反馈（Observation）。
+### 任务 3：在 `file_tools.py` 与 Agent 决策体系挂载 Undo
+- 在 `file_tools.py` 中封装受保护的安全重命名/移动函数（自动记录事务）；
+- 在 `schema.py` 的 `ToolCallDecision.action` 增加 `"undo"` 动作；
+- 在 `agent_loop.py` 的提示词与分发器中挂载 `"undo"`，使 Agent 能够理解“撤销刚才的重命名”、“回滚刚才的操作”。
 
 ### 任务 4：端到端真机验收
-- 运行 `python .\agent_loop.py`，输入：
-  > *“帮我分析今天（或最近）的代码提交，生成一份标准的技术开发日报并保存下来。”*
-- **验收合格标志**：
-  1. Agent 思考并自主选择 `generate_daily_report`；
-  2. 真实抓取 Git 记录，LLM 生成结构化 Markdown；
-  3. 本地成功生成 `reports/daily_report_2026-10-13.md`；
-  4. Agent 成功识别落盘结果，调用 `finish` 完成闭环汇报！
+- **场景测试**：
+  1. 创建临时测试文件 `test_draft.txt`；
+  2. 运行 Agent 命令：*“把 test_draft.txt 重命名为 test_archived.txt”*；
+  3. 观察磁盘文件变动及 `.undo_log.json` 生成；
+  4. 紧接着下达指令：*“刚才改错了，撤销上一次操作”*；
+  5. **验收合格标志**：`test_archived.txt` 100% 自动还原为 `test_draft.txt`，日志标记为已回滚，控制台输出清晰的审计反馈。
 
 ---
 
 ## 四、 面试杀手锏与求职价值
 
-* 💼 **真实研发效能工具**：不是玩具 Demo，而是真正能为开发团队节省 20 分钟/天的研发效能（DevOps / Eng Productivity）Agent。
-* 🏆 **证据驱动与防幻觉**：向面试官阐述为什么很多 AI 应用无法落地，而你的项目通过**底层 CLI 捕获硬事实证据链 + 结构化防注入安检**，实现了工业级的输出确定性。
+* 💼 **工业级事务安全性**：在面试时向面试官阐述，普通写脚本的开发者不具备“容灾意识”，而你的 LocalDesk Agent 引入了**逆向补偿事务日志（Compensating Transaction Log）**，无论模型怎么折腾，用户永远拥有一键后悔药；
+* 🏆 **对标现代生产工具**：Anthropic Claude Code、Cursor 等一线开发工具均将 Checkpoint / Undo 列为核心基础设施，这一特性能直接体现你超越应届生水平的工程成熟度与防御式编程素养。

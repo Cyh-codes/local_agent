@@ -52,3 +52,5 @@ mlruns/
 outputs/
 logs/
 *.log
+.undo_log.json
+.*undo_log*.json
