@@ -4,7 +4,7 @@
 import requests
 
 
-def ask_local_llm(prompt: str, model: str = "qwen2.5:7b") -> str:
+def ask_local_llm(prompt: str, model: str = "qwen2.5-coder:7b") -> str:
     # ollama 本地开始的默认通信地址
     url = "http://localhost:11434/api/generate"
 

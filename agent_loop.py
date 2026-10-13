@@ -1,11 +1,12 @@
 from datetime import datetime
+
 from file_tools import (
     find_duplicate_files,
     preview_and_clean_duplicates,
     read_file_content,
     scan_directory,
 )
-from schema import AgentDecision
+from schema import ToolCallDecision
 from test_llm import ask_local_llm
 
 
@@ -15,115 +16,131 @@ def get_current_time_str() -> str:
     return f"{now.strftime('%Y-%m-%d %H:%M')} {weekdays[now.weekday()]}"
 
 
-def build_prompt(user_query: str) -> str:
-    # 把用户模糊需求,和可调用工具组装成 严格 Prompt
+def build_prompt(user_query: str, history_observations: list[str]) -> str:
+    """
+    组装 ReAct 认知提示词
+    注入时间 + 可用工具白名单 + 历史执行观察记录 + 强类型 JSON 规范
+    """
+    # 执行结果拼成文字清单
+    obs_text = (
+        "\n".join(history_observations)
+        if history_observations
+        else "(暂无,这是第一步行动)"
+    )
     prompt = f"""
-你是一个智能电脑桌面管家。【当前系统时间】：{get_current_time_str()}
-你拥有以下五个可调用的动作：
-1. "scan_directory": 扫描指定文件夹，查看里面的文件列表。参数：target_path(文件夹路径), filter_ext(文件后缀过滤，如 ".md"、".py"，若查看全部则留空 "")。
-2. "find_duplicates": 扫描指定文件夹，使用 SHA-256 哈希算法揪出重复文件（仅查看，不删除）。参数是 target_path。
-3. "clean_duplicates": 扫描指定文件夹并清理重复文件（会弹出安全差异预览并请求人工确认）。参数是 target_path。
-4. "read_file": 读取并分析某个具体文本文件的内容。参数 target_path 必须填写具体文件名（如 "plan.md"）。
-5. "chat": 如果用户的输入只是日常打招呼、提问或闲聊，不需要操作电脑文件，选择此动作。
-【严格输出规范】
-你必须且只能输出严格的纯 JSON 格式，绝不允许包含任何开场白、废话或 markdown 标记。
-JSON 结构必须严格符合以下定义：
+你是一个具备自主规划能力的电脑管家。【当前系统时间】：{get_current_time_str()}
+
+【你可以调用的工具列表】：
+1. "scan_directory": 扫描指定文件夹，获取文件列表。参数：target_path(文件夹路径), filter_ext(文件后缀过滤，如 ".md"，不限则填 "")。
+2. "find_duplicates": 扫描指定文件夹，计算 SHA-256 查重。参数：target_path。
+3. "clean_duplicates": 扫描并清理重复文件（带安全差异预览）。参数：target_path。
+4. "read_file": 读取具体文本文件内容。参数：target_path(具体文件名，如 "LocalDesk_Agent.md")。
+5. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
+
+【历史行动与环境观察记录】：
+{obs_text}
+
+【自主思考守则（极其重要）】：
+1. 必须优先研判【历史行动与环境观察记录】！如果前面某一步已经扫描到了文件列表，绝对严禁重复执行相同扫描！
+2. 如果观察记录的文件列表中已经出现了目标文件（如 LocalDesk_Agent.md），下一步必须调用 "read_file" 读取它！
+3. 一旦通过 read_file 读取到了文件内容，下一步必须选择 "finish"，并在 final_answer 中给出条理清晰的总结，优雅结束任务！
+
+【用户最终目标】：
+"{user_query}"
+
+【严格输出规范】：
+你必须且只能输出合法的纯 JSON 格式，绝不允许带有 markdown 标记或任何闲聊废话。
+JSON 字段必须严格如下：
 {{
-    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 chat",
-    "target_path": "要操作的文件夹或文件路径，默认填 .",
-    "filter_ext": "如果用户指定了查看特定后缀(如.md或.py)，填写对应后缀如 '.md'；若未指定则填空字符串 ''",
-    "reply_text": "如果 action 是 chat，在此写回复；否则留空字符串"
+    "thought": "你的思考过程：回顾上一轮观察到的结果，解释下一步为什么要调用这个动作",
+    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 finish",
+    "target_path": "操作的目标文件或文件夹路径，默认填 .",
+    "filter_ext": "如果需要按后缀过滤填此项，否则填空字符串 ''",
+    "final_answer": "只有当 action 是 finish 时，在此给出最终向用户汇报的详细总结；否则留空字符串 ''"
 }}
-用户当前指令："{user_query}"
 """
     return prompt
 
 
 def run_agent(user_query: str):
     """
-    智能体大脑运转中枢：接收人话 -> 模型决策 -> 海关安检 -> 调动工具 -> 汇报结果
+    原生 ReAct 智能体多轮运转中枢：
+    初始化记忆 -> 循环(思考 -> 安检 -> 执行 -> 观察 -> 累加记忆) -> finish 汇报
     """
-    print(f"\n [用户指令]: {user_query}")
-    print("[思考中...] --> 呼叫本地模型")
+    print(f"\n{'=' * 50}")
+    print(f"S-T-A-R-T [任务启动]: {user_query}")
+    print(f"{'=' * 50}")
 
-    # 组装考卷发给Ollama
-    prompt = build_prompt(user_query)
-    raw_reply = ask_local_llm(prompt)
+    # 1:初始化属于本轮的历史观察记忆和安全熔断步数
+    observations: list[str] = []
+    max_step = 5  # 思考不宜多
+    for step in range(1, max_step + 1):
+        print(f"\n --- 思考轮次 [{step}/{max_step}] ---")
 
-    # 清洗数据,剥去幻觉错误JSON
-    clean_json = raw_reply.strip()
-    clean_json = clean_json.removeprefix("```json")
-    clean_json = clean_json.removeprefix("```")
-    clean_json = clean_json.removesuffix("```")
-    clean_json = clean_json.strip()
+        # 2:组装携带历史记忆提示词,呼叫电脑管家
+        prompt = build_prompt(user_query, observations)
+        raw_reply = ask_local_llm(prompt)
 
-    # 送入 Pydantic 安检
-    try:
-        decision = AgentDecision.model_validate_json(clean_json)
-    except Exception as e:
-        print(f"[安检拦截] 模型输出违规: {e}")
-        print(f"模型原始吐出文字: {raw_reply}")
-        return
+        # 3:清洗Markdown 标记
+        clean_json = raw_reply.strip()
+        clean_json = clean_json.removeprefix("```json").removeprefix("```")
+        clean_json = clean_json.removesuffix("```").strip()
 
-    ext_info = f" | 后缀: {decision.filter_ext}" if decision.filter_ext else ""
-    print(f"[决策完成] 动作: {decision.action} | 目标路径: {decision.target_path}{ext_info}")
+        # 4:Pydantic 数据安检拦截
+        try:
+            decision = ToolCallDecision.model_validate_json(clean_json)
+        except Exception as e:
+            print(f"[安检拦截] 模型输出不合规: {e}")
+            # 报错作为观察给模型,下一轮自我纠错
+            observations.append(
+                f"第 {step} 步格式错误: 请严格输出合规 JSON, 报错详情: {e}"
+            )
+            continue
 
-    # 根据通过决策,派发任务
-    if decision.action == "scan_directory":
-        ext_tip = f" (后缀过滤: {decision.filter_ext})" if decision.filter_ext else ""
-        print(f"--> 正在执行扫描: {decision.target_path}{ext_tip} ....")
-        files = scan_directory(decision.target_path, extension=decision.filter_ext)
-        print(f"扫描完成! 共发现 {len(files)} 个匹配文件:")
-        if decision.filter_ext or len(files) <= 15:
-            for f in files:
-                print(f" - 文件: {f['name']} ({f['size_bytes']} 字节)")
-        else:
-            for f in files[:10]:
-                print(f" - 文件: {f['name']} ({f['size_bytes']} 字节)")
-            print(f"... 等共 {len(files)} 个文件（仅展示前 10 个）")
+        # 5:打印 AI想的,决定做的
+        print(f"[思考 thought]: {decision.thought}")
+        print(f"[动作 action]: {decision.action}")
+        print(f"[目标 target]: {decision.target_path}")
 
-    elif decision.action == "find_duplicates":
-        print(f"--> 正在启动查重: {decision.target_path} ...")
-        dups = find_duplicate_files(decision.target_path)
-        print(f"查重完成! 共发现 {len(dups)}组重复文件")
-        for fp, paths in dups.items():
-            print(f"指纹: {fp[:16]}....")
-            for p in paths:
-                print(f"路径重复: {p}")
+        # 6:核心终止判断: 如果判定全部搞定,输出最终答案,优雅break退出!
+        if decision.action == "finish":
+            print("\n" + "=" * 50)
+            print("[任务圆满完成] 最终汇报:")
+            print("=" * 50)
+            print(decision.final_answer.strip())
+            break
+        # 7:调度本地真实工具,捕获环境观察结果
+        obs = ""
+        if decision.action == "scan_directory":
+            files = scan_directory(decision.target_path, extension=decision.filter_ext)
+            file_names = [f["name"] for f in files]
+            obs = f"扫描路径 '{decision.target_path}' 完成，共找到 {len(files)} 个文件: {file_names}。请从列表中研判目标文件是否存在并决定下一步！"
+            print(f"[环境反馈]: 扫描到{len(files)} 个文件")
 
-    elif decision.action == "clean_duplicates":
-        print(f"--> 正在启动重复文件安全清理: {decision.target_path} ...")
-        dups = find_duplicate_files(decision.target_path)
-        preview_and_clean_duplicates(dups)
+        elif decision.action == "find_duplicates":
+            dups = find_duplicate_files(decision.target_path)
+            obs = f"查重完成,共发现{len(dups)}组重复文件. 详情: {dups}"
 
-    elif decision.action == "read_file":
-        print(f"--> 读取目标文件: {decision.target_path}")
-        file_text = read_file_content(decision.target_path)
+        elif decision.action == "clean_duplicates":
+            dups = find_duplicate_files(decision.target_path)
+            preview_and_clean_duplicates(dups)
+            obs = "重复文件清理流程已触发并由人工确认完毕"
 
-        # 防御: 读取失败拦截
-        if file_text.startswith("[错误]"):
-            print(file_text)
-            return
+        elif decision.action == "read_file":
+            content = read_file_content(decision.target_path)
+            # 防爆截断保护,防止单文件太长
+            safe_content = content[:1500] if len(content) > 1500 else content
+            obs = f"读取文件'{decision.target_path}' 成功, 内容如下: \n{safe_content}"
+            print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
 
-        # 智能提炼,大模型分析总结
-        print("[阅读提炼中...] --> 文件读取成功,正在让大模型分析总结...")
-        current_time = get_current_time_str()
-        analysis_prompt = f"""
-        你是一个专业的电脑智能管家。请根据下方提供的文件内容与当前系统时间，针对用户的指令做出清晰、条理分明的回答或总结。
-        【当前系统时间】：{current_time}
-        【分析规则】：如果内容包含任务清单，"[x]" 代表已完成项，"[ ]" 代表待办项。回答"今天/下一步"时请结合当前时间与完成状态进行研判。
-        【用户指令】："{user_query}"
-        【文件内容】（来自 {decision.target_path}）：
-        \"\"\"
-        {file_text}
-        \"\"\"
-        请给出你的回答：
-        """
-        final_summary = ask_local_llm(analysis_prompt)
-        print(f"\n [报告]: \n {final_summary.strip()}")
+        # 8. 将本轮工具结果当做下一轮准备
+        observations.append(
+            f"第 {step} 步调用 [{decision.action}] 得到的观察结果: \n{obs}"
+        )
 
-    elif decision.action == "chat":
-        print(f"[回复]: {decision.reply_text}")
+    else:
+        # 5轮全部耗尽仍未完成,触发熔断
+        print("\n [安全熔断] 已达最大思考轮次,强制终止")
 
 
 if __name__ == "__main__":

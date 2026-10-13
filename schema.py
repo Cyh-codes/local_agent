@@ -3,31 +3,35 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class AgentDecision(BaseModel):
+class ToolCallDecision(BaseModel):
     """
-    大模型决策的结构化安检图纸。
-    模型吐出的任何数据，必须经过这个模具的严格检验。
+    原生 ReAct 多轮思考决策契约图纸。
+    每一轮循环，模型都必须输出：
+    1. thought: 刚才看到了什么，当前在想什么，下一步打算怎么做
+    2. action: 要调用的具体工具，或者任务已经完成(finish)
+    3. target_path: 工具操作目标
+    4. filter_ext: 可选的文件后缀过滤
+    5. final_answer: 当 action 为 finish 时，汇总给用户的最终答案
     """
 
-    # 动作可选项
+    thought: str = Field(
+        description="思考过程: 评估当前已获取的观察信息, 推演下一步行动意图"
+    )
     action: Literal[
-        "scan_directory", "find_duplicates", "clean_duplicates", "read_file", "chat"
+        "scan_directory", "find_duplicates", "clean_duplicates", "read_file", "finish"
     ] = Field(
-        description="要执行的动作: scan_directory(扫描文件), find_duplicates(仅查重), clean_duplicates(查重并安全清理), read_file(读取文本文件内容), chat(闲聊)"
+        description="选择调用的工具: 若任务已全部解决无需再调工具,则必须选择 finish"
     )
-
-    # 路径为默认当前目录 "."
     target_path: str = Field(
-        default=".", description="操作目标文件夹路径: 默认当前目录"
+        default=".", description="操作的目标文件或者文件夹路径,默认为当前目录 '.'"
     )
-
-    # 文件后缀过滤，如 ".md", ".py"
     filter_ext: str = Field(
-        default="", description="按文件后缀过滤，例如 '.md'、'.py'，若无需过滤则留空字符串"
+        default="", description="按文件后缀过滤, 如'.md', '.py', 不限则留空"
     )
-
-    # 闲聊: chat: 回复放到这
-    reply_text: str = Field(default="", description="不调用任何工具, 直接回复用户文字")
+    final_answer: str = Field(
+        default="",
+        description="当action 为 finish 时在此给出最终完整回复总结: 否则留空",
+    )
 
 
 if __name__ == "__main__":
@@ -36,10 +40,10 @@ if __name__ == "__main__":
     print("=" * 50)
 
     # test1: 核验是否输出合规 JSON 字符串
-    good_json = '{"action": "find_duplicates", "target_path": "."}'
+    good_json = '{"thought": "用户想查看重复文件夹,我需要调用查重工具.", "action": "find_duplicates", "target_path": "."}'
     print("\n[test1] 送检数据中....")
     # model_validate_json 会自动拆包JSON并检查
-    decision = AgentDecision.model_validate_json(good_json)
+    decision = ToolCallDecision.model_validate_json(good_json)
     print("✅ 通过!!!")
     print("为你解析对象属性")
     print(f"动作名称: {decision.action}")
@@ -49,8 +53,21 @@ if __name__ == "__main__":
     bad_json = '{"action": "destroy_computer", "target_path": "D:temp"}'
     print("\n[test2] 送检非法/幻觉数据")
     try:
-        AgentDecision.model_validate_json(bad_json)
+        ToolCallDecision.model_validate_json(bad_json)
     except Exception as e:
         print("!!! 拦截非法指令 !!!")
         print("报错详情如下:")
         print(e)
+
+    # test3 验证ReAct 多轮思考结构
+    print("\n[test3] 验证ReActToolCallDeciison...")
+    sample_json = """{
+    "thought": "我需要先看看当前目录有哪些文件夹,然后在决定读哪一个.",
+    "action": "scan_directory",
+    "target_path": ".",
+    "filter_ext": ".md",
+    "final_answer": ""
+    }"""
+    react_decision = ToolCallDecision.model_validate_json(sample_json)
+    print(f"✅ 思考链: {react_decision.thought}")
+    print(f"✅ 决定动作: {react_decision.action}")
