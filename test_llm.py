@@ -12,6 +12,7 @@ def ask_local_llm(prompt: str, model: str = "qwen2.5-coder:7b") -> str:
         "model": model,
         "prompt": prompt,
         "stream": False,  # 表示等待全部生成完毕后一次性返回
+        "option": {"num_ctx": 8192, "temperature": 0.1},
     }
 
     # 发送POST请求(数据包递给ollama),设置60秒防止卡死

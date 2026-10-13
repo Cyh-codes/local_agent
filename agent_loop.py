@@ -42,8 +42,8 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 
 【自主思考守则（极其重要）】：
 1. 必须优先研判【历史行动与环境观察记录】！如果前面某一步已经扫描到了文件列表，绝对严禁重复执行相同扫描！
-2. 如果观察记录的文件列表中已经出现了目标文件（如 LocalDesk_Agent.md），下一步必须调用 "read_file" 读取它！
-3. 一旦通过 read_file 读取到了文件内容，下一步必须选择 "finish"，并在 final_answer 中给出条理清晰的总结，优雅结束任务！
+2. 如果文件列表中出现了目标文件，且【历史记录中尚未读取过它】，下一步必须调用 "read_file" 读取它！
+3. 如果历史记录中【已经成功读取了文件内容】（历史记录包含"成功"），绝对严禁再次调用 read_file！当前必须且只能选择 "finish" 动作，并在 final_answer 中针对用户需求给出条理清晰的 3 点总结，彻底结束任务！
 
 【用户最终目标】：
 "{user_query}"
@@ -102,13 +102,23 @@ def run_agent(user_query: str):
         print(f"[动作 action]: {decision.action}")
         print(f"[目标 target]: {decision.target_path}")
 
-        # 6:核心终止判断: 如果判定全部搞定,输出最终答案,优雅break退出!
+        # 6-A: 核心终止判断 (终点站): 如果判定完成，输出最终答案，优雅 brek 退出！
         if decision.action == "finish":
             print("\n" + "=" * 50)
             print("[任务圆满完成] 最终汇报:")
             print("=" * 50)
             print(decision.final_answer.strip())
             break
+
+        # 6-B: 防复读机干预：只要历史记录中已经成功执行过 read_file，坚决拦截重复读取，强制引导收尾！
+        if decision.action == "read_file" and any(
+            "[read_file]" in o and "成功" in o for o in observations
+        ):
+            print("[系统干预] 文件此前已成功读取！拦截重复调用，强制引导 finish！")
+            observations.append(
+                "[系统干预]: 目标文件内容已经读取成功！严禁再次调用 read_file！你当前必须立即选择 'finish' 动作，并在 final_answer 中基于已读取的内容给出 3 点总结！"
+            )
+            continue
         # 7:调度本地真实工具,捕获环境观察结果
         obs = ""
         if decision.action == "scan_directory":
@@ -129,7 +139,11 @@ def run_agent(user_query: str):
         elif decision.action == "read_file":
             content = read_file_content(decision.target_path)
             # 防爆截断保护,防止单文件太长
-            safe_content = content[:1500] if len(content) > 1500 else content
+            safe_content = (
+                (content[:300] + "\n...[省略]...\n" + content[-300:])
+                if len(content) > 600
+                else content
+            )
             obs = f"读取文件'{decision.target_path}' 成功, 内容如下: \n{safe_content}"
             print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
 
