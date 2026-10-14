@@ -3,6 +3,8 @@ from pathlib import Path
 
 from send2trash import send2trash
 
+from undo_manager import record_transaction
+
 
 def scan_directory(folder_path: str, extension: str = "") -> list[dict]:
     """
@@ -220,6 +222,32 @@ def read_file_content(file_path: str, max_chars: int = 2000) -> str:
         )
 
     return content
+
+
+def safe_rename_file(src_path: str, dst_path: str) -> tuple[bool, str]:
+    """
+    安全重命名/移动文件,并在执行物理变更前自动记录逆向补偿事务
+    """
+    src = Path(src_path)
+    dst = Path(dst_path)
+
+    if not src.exists():
+        return False, f"源文件不存在: {src_path}"
+    if dst.exists():
+        return False, f"目标路径已存在同名文件:{dst_path}, 为防止妨碍已取消操作"
+
+    try:
+        # 1,记账落盘
+        record_transaction(action_type="rename", src_path=str(src), dst_path=str(dst))
+        # 物理重命名
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
+        return (
+            True,
+            f"成功将 {src.name} 重命名为 {dst.name} \n 事务已记录,随时可撤销回滚!",
+        )
+    except Exception as e:
+        return False, f"重命名异常: {e}"
 
 
 if __name__ == "__main__":

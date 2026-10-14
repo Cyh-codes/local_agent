@@ -4,10 +4,12 @@ from file_tools import (
     find_duplicate_files,
     preview_and_clean_duplicates,
     read_file_content,
+    safe_rename_file,
     scan_directory,
 )
 from schema import ToolCallDecision
 from test_llm import ask_local_llm
+from undo_manager import undo_last_operation
 
 
 def get_current_time_str() -> str:
@@ -35,7 +37,9 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 2. "find_duplicates": 扫描指定文件夹，计算 SHA-256 查重。参数：target_path。
 3. "clean_duplicates": 扫描并清理重复文件（带安全差异预览）。参数：target_path。
 4. "read_file": 读取具体文本文件内容。参数：target_path(具体文件名，如 "LocalDesk_Agent.md")。
-5. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
+5. "rename_file": 重命名或移动文件（带原子事务日志，支持事后撤销）。参数：target_path(原始路径), dst_path(目标新路径)。
+6. "undo": 撤销回滚上一次文件操作。无需参数。
+7. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
 
 【历史行动与环境观察记录】：
 {obs_text}
@@ -53,8 +57,9 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 JSON 字段必须严格如下：
 {{
     "thought": "你的思考过程：回顾上一轮观察到的结果，解释下一步为什么要调用这个动作",
-    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 finish",
+    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 rename_file 或 undo 或 finish",
     "target_path": "操作的目标文件或文件夹路径，默认填 .",
+    "dst_path": "当 action 为 rename_file 时填写目标新路径；其他动作填空字符串 ''",
     "filter_ext": "如果需要按后缀过滤填此项，否则填空字符串 ''",
     "final_answer": "只有当 action 是 finish 时，在此给出最终向用户汇报的详细总结；否则留空字符串 ''"
 }}
@@ -146,6 +151,16 @@ def run_agent(user_query: str):
             )
             obs = f"读取文件'{decision.target_path}' 成功, 内容如下: \n{safe_content}"
             print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
+
+        elif decision.action == "rename_file":
+            ok, msg = safe_rename_file(decision.target_path, decision.dst_path)
+            obs = msg
+            print(f"[环境反馈]: {msg}")
+
+        elif decision.action == "undo":
+            ok, msg = undo_last_operation()
+            obs = msg
+            print(f"[环境反馈]: {msg}")
 
         # 8. 将本轮工具结果当做下一轮准备
         observations.append(

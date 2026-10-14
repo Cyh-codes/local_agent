@@ -18,7 +18,13 @@ class ToolCallDecision(BaseModel):
         description="思考过程: 评估当前已获取的观察信息, 推演下一步行动意图"
     )
     action: Literal[
-        "scan_directory", "find_duplicates", "clean_duplicates", "read_file", "finish"
+        "scan_directory",
+        "find_duplicates",
+        "clean_duplicates",
+        "read_file",
+        "rename_file",
+        "undo",
+        "finish",
     ] = Field(
         description="选择调用的工具: 若任务已全部解决无需再调工具,则必须选择 finish"
     )
@@ -27,6 +33,10 @@ class ToolCallDecision(BaseModel):
     )
     filter_ext: str = Field(
         default="", description="按文件后缀过滤, 如'.md', '.py', 不限则留空"
+    )
+    dst_path: str = Field(
+        default="",
+        description="当action为rename_file时的新目标文件路径; 其他动作留空 ''",
     )
     final_answer: str = Field(
         default="",
