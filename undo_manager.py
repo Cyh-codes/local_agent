@@ -45,7 +45,7 @@ class TransactionRecord(BaseModel):
 
 
 # 日志读取与落盘
-def load_undo_log(log_path: Path = DEFAULT_LOG_PATH) -> List[Dist[str, Any]]:
+def load_undo_log(log_path: Path = DEFAULT_LOG_PATH) -> list[dict[str, Any]]:
     """
     读取日志文件
     防御要求:如果文件不存在,返回空列表 [], 绝不让程序报错崩溃!
@@ -57,7 +57,7 @@ def load_undo_log(log_path: Path = DEFAULT_LOG_PATH) -> List[Dist[str, Any]]:
 
 
 def save_undo_log(
-    records: List[Dist[str, Any]], log_path: Path = DEFALUT_LOG_PATH
+    records: list[dict[str, Any]], log_path: Path = DEFAULT_LOG_PATH
 ) -> None:
     """
     将事务列表安全写入磁盘
@@ -76,10 +76,13 @@ def record_transaction(
     """
     记账函数:构造一个Transaction,将其追加到历史日志并保存
     """
-    tx = TransactionRecord(action_type=action_type, src_path=".", dst_path="")
+    tx = TransactionRecord(
+        action_type=action_type, src_path=src_path, dst_path=dst_path
+    )
     history_list = load_undo_log(log_path)
     history_list.append(tx.model_dump())
-    save_undo_log(history_list)
+    save_undo_log(history_list, log_path)
+    return tx
 
 
 if __name__ == "__main__":
@@ -88,3 +91,24 @@ if __name__ == "__main__":
     print("=" * 50)
 
     test_log = Path(".test_log.json")
+
+    # 模拟一次重命名记账
+    tx = record_transaction(
+        action_type="rename",
+        src_path="old_name.txt",
+        dst_path="new_name.txt",
+        log_path=test_log,
+    )
+
+    print(f"生成事务ID: {tx.tx_id}")
+    print(f"事务状态: {tx.status}")
+
+    # 验证读取
+    logs = load_undo_log(test_log)
+    print(f"从磁盘读取日志条数: {len(logs)}")
+    print(f"磁盘内容明细: {logs}")
+
+    # 清理测试文件
+    if test_log.exists():
+        test_log.unlink()
+        print("临时测试日志已删除")
