@@ -89,6 +89,12 @@ def validate_safe_path(
         if part.lower() in {d.lower() for d in PROTECTED_DIRS}:
             raise SensitivePathError(f"[安全红线拦截] 严禁触碰敏感资产目录: {part}")
 
+    # 敏感核心文件黑名单（比对文件名本身）
+    if resolved_path.name.lower() in {f.lower() for f in PROTECTED_FILES}:
+        raise SensitivePathError(
+            f"[安全红线拦截] 严禁触碰核心底层文件: {resolved_path.name}"
+        )
+
     # 高危扩展名校验(防止模型使用重命名跑危险脚本或程序)
     if resolved_path.suffix.lower() in DANGEROUS_EXTENSION:
         raise SensitivePathError(

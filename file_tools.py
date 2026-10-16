@@ -3,6 +3,7 @@ from pathlib import Path
 
 from send2trash import send2trash
 
+from sandbox import SandboxError, validate_safe_path
 from undo_manager import record_transaction
 
 
@@ -15,8 +16,8 @@ def scan_directory(folder_path: str, extension: str = "") -> list[dict]:
     :return: 包含所有文件信息的字典列表，每个文件一个字典
     """
 
-    # 把普通字符串转换成现代Path路径对象
-    target_dir = Path(folder_path)
+    # 沙箱安全检查:防御路径穿越和越界扫描
+    target_dir = validate_safe_path(folder_path)
 
     # 特殊情况考虑:路径不存在 / 不是文件夹
     if not target_dir.exists() or not target_dir.is_dir():
@@ -197,7 +198,8 @@ def read_file_content(file_path: str, max_chars: int = 2000) -> str:
     :param max_chars: 允许读取的最大字符数（默认 2000 字符，防爆上下文）
     :return: 提取出的纯文本内容
     """
-    path_obj = Path(file_path)
+    # 沙箱安全检查: 抛出Error拦截
+    path_obj = validate_safe_path(file_path)
 
     # 防御检查: 存在且是文件
     if not path_obj.exists() or not path_obj.is_file():
@@ -228,8 +230,12 @@ def safe_rename_file(src_path: str, dst_path: str) -> tuple[bool, str]:
     """
     安全重命名/移动文件,并在执行物理变更前自动记录逆向补偿事务
     """
-    src = Path(src_path)
-    dst = Path(dst_path)
+    # 严格双向沙箱安检
+    try:
+        src = validate_safe_path(src_path, allow_nonexistent=False)
+        dst = validate_safe_path(dst_path, allow_nonexistent=True)
+    except SandboxError as se:
+        return False, str(se)
 
     if not src.exists():
         return False, f"源文件不存在: {src_path}"
@@ -267,9 +273,9 @@ if __name__ == "__main__":
 
     print(f"\n[检测完毕] 共发现 {len(dup_results)} 组重复文件：\n")
     for fp, paths in dup_results.items():
-        print(f"🔑 相同指纹: {fp}")
+        print(f"相同指纹: {fp}")
         for p in paths:
-            print(f"   🚩 重复文件: {p}")
+            print(f"重复文件: {p}")
         print("-" * 40)
 
     # 3. 启动实战测试：安全清理与人工确认（HITL）

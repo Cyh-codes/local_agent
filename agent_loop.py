@@ -7,6 +7,7 @@ from file_tools import (
     safe_rename_file,
     scan_directory,
 )
+from sandbox import SandboxError
 from schema import ToolCallDecision
 from test_llm import ask_local_llm
 from undo_manager import undo_last_operation
@@ -40,6 +41,11 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 5. "rename_file": 重命名或移动文件（带原子事务日志，支持事后撤销）。参数：target_path(原始路径), dst_path(目标新路径)。
 6. "undo": 撤销回滚上一次文件操作。无需参数。
 7. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
+【沙箱安全守则（红线规约 · 严格遵守）】：
+1. 你当前运行在受保护的本地沙箱环境中，所有文件操作必须严格限制在当前工作目录下！
+2. 绝对严禁访问越界路径（如含有 '..' 的跨目录路径、'C:\\Windows' 等系统级目录）！
+3. 绝对严禁访问或篡改 .git、.venv、__pycache__ 等开发环境与底层安全日志！
+4. 若遇到【安全安检红线拦截】警告，必须立即反思并在当前安全目录内修正路径重新尝试！
 
 【历史行动与环境观察记录】：
 {obs_text}
@@ -126,41 +132,53 @@ def run_agent(user_query: str):
             continue
         # 7:调度本地真实工具,捕获环境观察结果
         obs = ""
-        if decision.action == "scan_directory":
-            files = scan_directory(decision.target_path, extension=decision.filter_ext)
-            file_names = [f["name"] for f in files]
-            obs = f"扫描路径 '{decision.target_path}' 完成，共找到 {len(files)} 个文件: {file_names}。请从列表中研判目标文件是否存在并决定下一步！"
-            print(f"[环境反馈]: 扫描到{len(files)} 个文件")
+        try:
+            if decision.action == "scan_directory":
+                files = scan_directory(
+                    decision.target_path, extension=decision.filter_ext
+                )
+                file_names = [f["name"] for f in files]
+                obs = f"扫描路径 '{decision.target_path}' 完成，共找到 {len(files)} 个文件: {file_names}。请从列表中研判目标文件是否存在并决定下一步！"
+                print(f"[环境反馈]: 扫描到{len(files)} 个文件")
 
-        elif decision.action == "find_duplicates":
-            dups = find_duplicate_files(decision.target_path)
-            obs = f"查重完成,共发现{len(dups)}组重复文件. 详情: {dups}"
+            elif decision.action == "find_duplicates":
+                dups = find_duplicate_files(decision.target_path)
+                obs = f"查重完成,共发现{len(dups)}组重复文件. 详情: {dups}"
 
-        elif decision.action == "clean_duplicates":
-            dups = find_duplicate_files(decision.target_path)
-            preview_and_clean_duplicates(dups)
-            obs = "重复文件清理流程已触发并由人工确认完毕"
+            elif decision.action == "clean_duplicates":
+                dups = find_duplicate_files(decision.target_path)
+                preview_and_clean_duplicates(dups)
+                obs = "重复文件清理流程已触发并由人工确认完毕"
 
-        elif decision.action == "read_file":
-            content = read_file_content(decision.target_path)
-            # 防爆截断保护,防止单文件太长
-            safe_content = (
-                (content[:300] + "\n...[省略]...\n" + content[-300:])
-                if len(content) > 600
-                else content
-            )
-            obs = f"读取文件'{decision.target_path}' 成功, 内容如下: \n{safe_content}"
-            print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
+            elif decision.action == "read_file":
+                content = read_file_content(decision.target_path)
+                # 防爆截断保护,防止单文件太长
+                safe_content = (
+                    (content[:300] + "\n...[省略]...\n" + content[-300:])
+                    if len(content) > 600
+                    else content
+                )
+                obs = (
+                    f"读取文件'{decision.target_path}' 成功, 内容如下: \n{safe_content}"
+                )
+                print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
 
-        elif decision.action == "rename_file":
-            ok, msg = safe_rename_file(decision.target_path, decision.dst_path)
-            obs = msg
-            print(f"[环境反馈]: {msg}")
+            elif decision.action == "rename_file":
+                ok, msg = safe_rename_file(decision.target_path, decision.dst_path)
+                obs = msg
+                print(f"[环境反馈]: {msg}")
 
-        elif decision.action == "undo":
-            ok, msg = undo_last_operation()
-            obs = msg
-            print(f"[环境反馈]: {msg}")
+            elif decision.action == "undo":
+                ok, msg = undo_last_operation()
+                obs = msg
+                print(f"[环境反馈]: {msg}")
+
+        except SandboxError as se:
+            obs = f"[安全红线拦截]: {se}"
+            print(f"\n[安全红线拦截]: {se}")
+        except Exception as err:
+            obs = "[系统异常]: 工具执行失败"
+            print(f"\n[工具异常]: {err}")
 
         # 8. 将本轮工具结果当做下一轮准备
         observations.append(
