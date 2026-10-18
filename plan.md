@@ -1,32 +1,33 @@
-# 🚀 LocalDesk Agent 核心突围战役：D11 操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)
+# 🧠 LocalDesk Agent 核心突围战役：D13 Obsidian 本地笔记 Vault 自动写入与关联
 
-> **制定时间**：2026-10-13  
-> **预计耗时**：1 天（D11 专项攻坚）  
-> **战略定位**：**彻底攻克端侧 Agent 破坏性操作的安全信任屏障！构建类似数据库 WAL（Write-Ahead Logging）与操作系统撤销机制的原子事务日志与一键 Undo 恢复中枢！**  
-> **对齐方案**：`D:/dev/计划/04_项目攻坚_端侧Agent与大厂网关/02_项目一_LocalDesk端侧Agent重构升级方案.md` 与 `LocalDesk_Agent.md`
+> **制定时间**：2026-10-18  
+> **预计耗时**：1 天（D13 专项攻坚）  
+> **战略定位**：**打通端侧 Agent 与个人“第二大脑”知识库的资产闭环！实现 Git 技术日报、文件审计与开发复盘的一键结构化同步与非破坏性增量注入！**  
+> **对齐方案**：`D:/dev/计划/01_个人档案与心智破局/技术创作者心智与极简数字笔记流.md` 与 `02_项目一_LocalDesk端侧Agent重构升级方案.md`  
+> **目标知识库 (Vault)**：`D:\OneDrive\Obsidian_Vault`
 
 ---
 
 ## 一、 核心痛点与攻坚背景（为什么做这项功能？）
 
-### 🔴 传统痛点（为什么用户不敢放心使用桌面 Agent？）：
-1. **破坏性写操作的失控恐慌**：桌面 Agent 具备重命名、移动、分类和删除文件的能力。一旦模型产生幻觉，误移或批量误重命名了几十个重要文件，用户将面临灾难性后果；
-2. **缺乏状态恢复手段**：普通脚本或初级 Agent 执行完文件写操作后即“落子无悔”，缺乏版本状态与逆向操作记录，无法实现原子撤销；
-3. **面试关键区分度**：初级开发者只能演示简单的“文件重命名脚本”，而具备资深工程意识的开发者会设计**安全事务保护、逆向补偿动作（Compensating Action）与审计日志**。
+### 🔴 传统痛点（为什么 Agent 产出往往沦为一次性废弃物？）：
+1. **数据孤岛与资产流失**：普通终端 Agent 生成的文件查重报告、Git 日报只打印在终端屏幕或丢在临时文件夹里，用户看完即关，无法融入长期知识沉淀；
+2. **粗暴覆盖导致灾难**：初级脚本与 Agent 写入外部笔记时，往往简单粗暴地全量覆写（`open(..., "w")`），一旦用户当天已经在 Obsidian 中手写了心得或生活日记，原有内容瞬间被清空蒸发；
+3. **跨目录裸奔风险**：在 D12 中我们设立了严格的项目工作区沙箱，而 Obsidian 知识库位于工作区外部（`D:\OneDrive\Obsidian_Vault`）。如果简单放开沙箱，会导致路径穿越保护形同虚设；如果随意写入，甚至可能污染破坏 `.obsidian/` 核心配置目录。
 
-### 🟢 我们的解法（原子事务日志 + 逆向补偿 Undo）：
+### 🟢 我们的解法（受信挂载沙箱 + 智能非破坏性追加）：
 ```
-Agent 执行文件写操作 (如重命名/移动)
+用户指令: "帮我把今天的 Git 进展与复盘沉淀进 Obsidian 每日笔记"
    ⬇️
-事务前置校验 ➔ 构造逆向动作 (Reverse Action) 元数据
+Agent ReAct 状态循环识别意图 ➔ 调度 sync_obsidian
    ⬇️
-追加写入本地原子日志 (.undo_log.json / undo_history)
+受信挂载点安检: 严格囚禁在 OBSIDIAN_VAULT_ROOT 内部，硬拦截 .obsidian/ 配置篡改
    ⬇️
-执行真实磁盘操作 (pathlib.Path.rename)
+智能检测: 当天 Daily_Reports/Daily_Report_YYYY-MM-DD.md 是否已存在？
+   ├── 若已存在: 提取关键章节，以追加(Append)方式插入 Agent 产出卡片 (保护用户手写内容)
+   └── 若不存在: 遵循模板注入 YAML Frontmatter (tags, date, source) 生成标准笔记
    ⬇️
-用户/智能体触发 "帮我撤销刚才的操作" (Undo)
-   ⬇️
-undo_manager.py 弹出栈顶事务 ➔ 逆向补偿恢复 ➔ 更新日志
+回灌 Observation 观察结果 ➔ Agent 自主完成汇报
 ```
 
 ---
@@ -35,92 +36,82 @@ undo_manager.py 弹出栈顶事务 ➔ 逆向补偿恢复 ➔ 更新日志
 
 ```mermaid
 flowchart TD
-    subgraph Execution ["⚙️ 1. 事务拦截与操作落盘"]
-        Action["Agent 或用户触发写操作<br>(例如: 重命名 a.txt -> b.txt)"]
-        TxRecord["构造事务元数据<br>{tx_id, type='rename', src, dst, timestamp}"]
-        LogSave["写入持久化栈: .undo_log.json"]
-        DiskOp["物理文件执行安全移动/重命名"]
-        
-        Action --> TxRecord --> LogSave --> DiskOp
+    subgraph AgentDecide ["🤖 1. 意图理解与决策"]
+        UserCmd["用户指令: '把今天的工作与 Git 成果写入 Obsidian'"] --> ReAct["ReAct 状态机推理"]
+        ReAct --> ToolCall["生成动作: action='sync_obsidian'<br>target_note='daily', content='...'"]
     end
 
-    subgraph Rollback ["🔄 2. 原子 Undo 撤销与回滚"]
-        UserUndo(["用户指令: '刚才整理错了，帮我撤销回滚'"]) --> AgentLoop["ReAct 循环识别意图"]
-        AgentLoop --> ToolCall["调用 tool_undo_operation()"]
-        ToolCall --> PopTx["弹出栈顶最近一条事务"]
-        
-        PopTx --> Check{"目标路径冲突检测"}
-        Check -->|无冲突| ReverseExec["逆向执行补偿动作<br>(将 b.txt 移回 a.txt)"]
-        Check -->|目标已被占用/源文件丢失| SafeFail["抛出安全异常 / 保护现场"]
-        
-        ReverseExec --> UpdateLog["更新事务日志状态为 'rolled_back'"]
-        UpdateLog --> Feedback["返回 Observation: '成功撤销第 tx_id 号操作'"]
-        SafeFail --> Feedback
+    subgraph VaultSecurity ["🛡️ 2. 受信挂载点安全门 (Mount-point Sandbox)"]
+        ToolCall --> CheckRoot{"路径安检门<br>是否在 OBSIDIAN_VAULT_ROOT 内部？"}
+        CheckRoot -->|越界到其他系统目录| Reject["抛出 SandboxViolationError 拦截"]
+        CheckRoot -->|合法| CheckProtected{"敏感资产检测<br>是否触碰 .obsidian/ 配置？"}
+        CheckProtected -->|触碰核心配置| ProtectReject["抛出 SensitivePathError 拦截"]
+        CheckProtected -->|安全放行| Engine["进入写入引擎"]
     end
 
-    style Execution fill:#e8f5e9,stroke:#2e7d32,stroke-width:1.5px
-    style Rollback fill:#e1f5fe,stroke:#0288d1,stroke-width:1.5px
-    style Check fill:#fff3e0,stroke:#f57c00,stroke-width:1.5px
+    subgraph SmartWrite ["📝 3. 智能非破坏性写入引擎"]
+        Engine --> CheckExist{"当天笔记是否存在？<br>Daily_Report_2026-10-18.md"}
+        
+        CheckExist -->|已存在| SmartAppend["智能追加模式 (Smart Append)<br>在文末追加 '### 🤖 LocalDesk 自动复盘'<br>保持用户手写心智 100% 完整"]
+        CheckExist -->|不存在| NewNote["全新创建模式<br>注入 YAML Frontmatter + [[WikiLinks]]<br>标签: #daily #localdesk-agent"]
+        
+        SmartAppend --> FlushDisk["物理落盘到 OneDrive/Obsidian_Vault"]
+        NewNote --> FlushDisk
+    end
+
+    FlushDisk --> Obs["返回成功 Observation<br>告知写入的具体文件与字数"]
+    Obs --> ReAct
+    Reject --> Obs
+    ProtectReject --> Obs
+
+    style AgentDecide fill:#e1f5fe,stroke:#0288d1,stroke-width:1.5px
+    style VaultSecurity fill:#fff3e0,stroke:#f57c00,stroke-width:1.5px
+    style SmartWrite fill:#e8f5e9,stroke:#2e7d32,stroke-width:1.5px
 ```
 
 ---
 
 ## 三、 本次战役 4 步实操任务清单（骨架填空与手敲节奏）
 
-### 任务 1：设计事务模型与日志中枢 `undo_manager.py`
-- 定义结构化事务字典 / Pydantic 模型 `TransactionRecord`：
-  - `tx_id`: 唯一事务流水号（如 UUID 或时间戳递增）；
-  - `action_type`: `"rename"` | `"move"` | `"batch_move"`；
-  - `forward_payload`: 正向操作参数（`{"src": "...", "dst": "..."}`）；
-  - `reverse_payload`: 逆向补偿参数（`{"src": "...", "dst": "..."}`）；
-  - `timestamp`: 操作记录时间；
-  - `status`: `"committed"` | `"rolled_back"`。
-- 实现 `log_transaction(tx: dict)`：将事务追加保存到当前或指定目录下的 `.undo_log.json`。
-- 实现 `get_last_transaction()`：获取栈顶最近一次有效事务。
+### 任务 1：设计 D13 架构方案与规范（已完成 ✅）
+- 锁定知识库根路径：`D:\OneDrive\Obsidian_Vault`；
+- 明确写入子目录：`Daily_Reports/`（对齐现有习惯）与可选 `100_Learning/`；
+- 确立 Frontmatter 格式与非破坏性追加准则。
 
-### 任务 2：实现核心回滚引擎 `undo_last_operation(steps: int = 1)`
-- 读取 `.undo_log.json` 中最后 $N$ 次已提交且未回滚的事务；
-- **防御性安检（Safety Checks）**：
-  - 检查逆向源文件是否存在（是否已被外界误删或移动）；
-  - 检查逆向目标位置是否已有同名文件碰撞（防止覆盖其他新文件）；
-- 执行物理逆向还原（`shutil.move` / `path.rename`）；
-- 标记该事务已回滚，并持久化回盘。
+### 任务 2：手敲核心引擎 `obsidian_tools.py`
+- **常量定义**：`OBSIDIAN_VAULT_ROOT` 与 `PROTECTED_VAULT_DIRS = {".obsidian"}`；
+- **安检门 `validate_vault_path()`**：实现针对 Obsidian 挂载点的绝对囚禁校验；
+- **元数据构建器 `build_frontmatter()`**：生成符合 Obsidian 标准的 YAML 头（`date`, `tags: [daily, localdesk-agent]`, `source`）；
+- **核心写入中枢 `sync_daily_til_to_vault(content, date_str=None)`**：
+  - 智能检查当天文件是否存在；
+  - 若已存在，自动寻找文件末尾，追加标准化隔离线与 Agent 卡片；
+  - 若不存在，全量组装 Frontmatter + 标题 + 内容后一次性落盘。
 
-### 任务 3：在 `file_tools.py` 与 Agent 决策体系挂载 Undo
-- 在 `file_tools.py` 中封装受保护的安全重命名/移动函数（自动记录事务）；
-- 在 `schema.py` 的 `ToolCallDecision.action` 增加 `"undo"` 动作；
-- 在 `agent_loop.py` 的提示词与分发器中挂载 `"undo"`，使 Agent 能够理解“撤销刚才的重命名”、“回滚刚才的操作”。
+### 任务 3：在 `schema.py` 与 `agent_loop.py` 挂载 D13 动作
+- 在 `schema.py` 的 `ToolCallDecision.action` 增加 `"sync_obsidian"` 动作，并扩展 `note_content` / `note_title` 等必要字段；
+- 在 `agent_loop.py` 的提示词规范中注入 `sync_obsidian` 工具定义与场景说明；
+- 在分发器中完成函数挂接与异常自愈。
 
 ### 任务 4：端到端真机验收
 - **场景测试**：
-  1. 创建临时测试文件 `test_draft.txt`；
-  2. 运行 Agent 命令：*“把 test_draft.txt 重命名为 test_archived.txt”*；
-  3. 观察磁盘文件变动及 `.undo_log.json` 生成；
-  4. 紧接着下达指令：*“刚才改错了，撤销上一次操作”*；
-  5. **验收合格标志**：`test_archived.txt` 100% 自动还原为 `test_draft.txt`，日志标记为已回滚，控制台输出清晰的审计反馈。
+  1. 启动 `agent_loop.py`；
+  2. 下达复合指令：*“帮我生成今天的 Git 技术日报，并直接同步进我的 Obsidian 每日笔记中”*；
+  3. **验收合格标志**：
+     - 控制台打印出清晰的 ReAct 思考与工具派发轨迹；
+     - `D:\OneDrive\Obsidian_Vault\Daily_Reports\Daily_Report_2026-10-18.md` 成功生成或智能追加；
+     - 原有笔记内容完好无损，YAML 标签与 Markdown 排版优雅规范。
 
 ---
 
 ## 四、 面试杀手锏与求职价值
 
-* 💼 **工业级事务安全性**：在面试时向面试官阐述，普通写脚本的开发者不具备“容灾意识”，而你的 LocalDesk Agent 引入了**逆向补偿事务日志（Compensating Transaction Log）**，无论模型怎么折腾，用户永远拥有一键后悔药；
-* 🏆 **对标现代生产工具**：Anthropic Claude Code、Cursor 等一线开发工具均将 Checkpoint / Undo 列为核心基础设施，这一特性能直接体现你超越应届生水平的工程成熟度与防御式编程素养。
+* 💼 **工程隔离与挂载卷安全（Mount-point Security）**：向面试官阐述你如何处理“单沙箱”到“多受控挂载点”的扩展——既打破了工作区隔离将生产力赋能到真实知识库，又通过绝对白名单限制阻止了对 `.obsidian/` 核心配置和操作系统的任何破坏；
+* 🏆 **生产级幂等与防御式编程（Non-Destructive Design）**：大多数初学者写脚本都是粗暴覆写，而你设计了“智能嗅探与无损增量追加”，保证人机协同（Human-in-the-Loop）时人类的劳动资产永远第一优先级受保护；
+* 🌟 **个人真实工作流闭环**：证明该项目不是应付面试的玩具，而是真正为你个人每天的学习、复盘和技术输出提供持续支持的“端侧私人管家”。
 
 ---
 
-# 🛡️ LocalDesk Agent 核心突围战役：D12 沙箱目录限制与危险指令拦截加固 (安全红线)
+## 📜 附录：已收官历史战役档案
 
-> **完成时间**：2026-10-16  
-> **状态**：**已由开发者亲自手敲全量攻坚收官** ✅  
-> **核心产物**：`sandbox.py`、`file_tools.py`（沙箱安检注入）、`agent_loop.py`（安全红线拦截与 ReAct 自愈）
-
-### 战役亮点（面试答辩加分项）：
-1. **物理路径绝对囚禁**：基于 `Path.resolve()` 与 `is_relative_to(SANDBOX_ROOT)` 彻底切断任何通过 `../` 路径穿越跳出工作区的可能；
-2. **敏感资产与日志保护**：禁止任何针对 `.git/`、`.venv/`、`__pycache__/` 以及核心底层事务状态 `.undo_log.json` 的触碰与破坏；
-3. **高危扩展名防御**：拦截任何试图将普通文件重命名或伪装为 `.exe`、`.bat`、`.ps1`、`.sh` 等可执行脚本的动作；
-4. **异常自愈观察反馈**：沙箱安全异常不崩溃（Zero-Crash），转化为 `[安全安检红线拦截]` 观察结果喂回 ReAct 记忆，驱动 Agent 在下一轮思考中自主修正路径。
-
----
-
-## 🎯 下一站战役预告：D13 Obsidian 本地笔记 Vault 自动写入与关联
-- 目标：将 Agent 的分析产物（如查重报告、技术日报、代码审计结果）结构化同步注入本地 Obsidian 知识库，打通双链与标签，打造个人数字外脑。
+- [x] **D11 操作日志记录与一键撤销回滚机制 (Undo)**：原子事务日志 `.undo_log.json` + 逆向补偿还原（2026-10-14 攻克 ✅）
+- [x] **D12 沙箱目录限制与危险指令拦截加固 (Sandbox)**：`Path.resolve()` + `is_relative_to` 路径绝对囚禁 + 黑名单拦截 + ReAct 自愈（2026-10-16 攻克 ✅）
