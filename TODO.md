@@ -14,6 +14,7 @@
 | **10/13** | **攻坚 D10：基于真实 Git 证据链自动生成 Markdown 技术开发日报** | `report_generator.py`, `git_tools.py`, `reports/` | ✅ 已完成 |
 | **10/14** | **攻克 D11：操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)** | `undo_manager.py`, `file_tools.py`, `schema.py`, `agent_loop.py` | ✅ 已完成 |
 | **10/16** | **手敲攻克 D12：沙箱目录限制 + 危险指令拦截加固 (安全红线 · 防越界与敏感保护)** | `sandbox.py`, `file_tools.py`, `agent_loop.py` | ✅ 已完成 |
+| **10/18** | **手敲攻克 D13：Obsidian 本地笔记 Vault 自动写入与关联 (受信沙箱 + 智能追加)** | `obsidian_tools.py`, `schema.py`, `agent_loop.py` | ✅ 已完成 |
 
 ---
 
@@ -47,7 +48,10 @@
   - [x] **D12.2【敏感黑名单拦截】**：封锁 `.git`、`.venv`、`.undo_log.json` 及高危可执行后缀 (`.exe`, `.bat` 等)
   - [x] **D12.3【工具层安检贯通】**：在 `file_tools.py` 扫描、读取、重命名全部注入沙箱校验
   - [x] **D12.4【ReAct 观察自愈闭环】**：在 `agent_loop.py` 注入沙箱红线守则并捕获 `SandboxError` 转化为 Observation 自愈
-- [ ] **D13**：Obsidian 本地笔记 Vault 自动写入与关联
+- [x] **D13【生态闭环】**：**Obsidian 本地笔记 Vault 自动写入与关联 (受信沙箱 + 智能追加)** ✅
+  - [x] **D13.1【受信挂载沙箱】**：编写 `obsidian_tools.py`，实现 `validate_vault_path()` 针对外部 Vault 的严格边界安检与 `.obsidian` 配置隔离
+  - [x] **D13.2【元数据与无损追加】**：实现 `build_frontmatter()` 与 `sync_daily_til_to_vault()`，当天笔记已存在时智能无损追加，保护用户原有笔记资产
+  - [x] **D13.3【Pydantic 与 ReAct 接线】**：在 `schema.py` 注册 `sync_obsidian` 动作与 `note_content` 字段，并在 `agent_loop.py` 调度执行
 - [ ] **D14**：第二阶段功能全量联调与状态机验收
 
 ### 第三阶段：工作流固化与基准评测 (10/23 ～ 11/05)

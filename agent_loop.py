@@ -7,6 +7,7 @@ from file_tools import (
     safe_rename_file,
     scan_directory,
 )
+from obsidian_tools import sync_daily_til_to_vault
 from sandbox import SandboxError
 from schema import ToolCallDecision
 from test_llm import ask_local_llm
@@ -40,7 +41,8 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 4. "read_file": 读取具体文本文件内容。参数：target_path(具体文件名，如 "LocalDesk_Agent.md")。
 5. "rename_file": 重命名或移动文件（带原子事务日志，支持事后撤销）。参数：target_path(原始路径), dst_path(目标新路径)。
 6. "undo": 撤销回滚上一次文件操作。无需参数。
-7. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
+7. "sync_obsidian": 将提炼好的复盘笔记或技术总结，智能同步追加进本地 Obsidian 知识库 (Daily_Reports 每日笔记)。参数：note_content(要同步写入的具体 Markdown 内容)。
+8. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
 【沙箱安全守则（红线规约 · 严格遵守）】：
 1. 你当前运行在受保护的本地沙箱环境中，所有文件操作必须严格限制在当前工作目录下！
 2. 绝对严禁访问越界路径（如含有 '..' 的跨目录路径、'C:\\Windows' 等系统级目录）！
@@ -63,9 +65,10 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 JSON 字段必须严格如下：
 {{
     "thought": "你的思考过程：回顾上一轮观察到的结果，解释下一步为什么要调用这个动作",
-    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 rename_file 或 undo 或 finish",
+    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 rename_file 或 undo 或 sync_obsidian 或 finish",
     "target_path": "操作的目标文件或文件夹路径，默认填 .",
     "dst_path": "当 action 为 rename_file 时填写目标新路径；其他动作填空字符串 ''",
+    "note_content": "当action 为 sync_obsidian 时 填写要写入的笔记正文 Markdown 内容: 其他动作填空字符串 ''",
     "filter_ext": "如果需要按后缀过滤填此项，否则填空字符串 ''",
     "final_answer": "只有当 action 是 finish 时，在此给出最终向用户汇报的详细总结；否则留空字符串 ''"
 }}
@@ -170,6 +173,12 @@ def run_agent(user_query: str):
 
             elif decision.action == "undo":
                 ok, msg = undo_last_operation()
+                obs = msg
+                print(f"[环境反馈]: {msg}")
+
+            elif decision.action == "sync_obsidian":
+                content_to_sync = decision.note_content or decision.thought
+                ok, msg = sync_daily_til_to_vault(content_to_sync)
                 obs = msg
                 print(f"[环境反馈]: {msg}")
 

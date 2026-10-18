@@ -78,21 +78,22 @@ flowchart TD
 - 明确写入子目录：`Daily_Reports/`（对齐现有习惯）与可选 `100_Learning/`；
 - 确立 Frontmatter 格式与非破坏性追加准则。
 
-### 任务 2：手敲核心引擎 `obsidian_tools.py`
+### 任务 2：手敲核心引擎 `obsidian_tools.py`（已完成 ✅）
 - **常量定义**：`OBSIDIAN_VAULT_ROOT` 与 `PROTECTED_VAULT_DIRS = {".obsidian"}`；
 - **安检门 `validate_vault_path()`**：实现针对 Obsidian 挂载点的绝对囚禁校验；
 - **元数据构建器 `build_frontmatter()`**：生成符合 Obsidian 标准的 YAML 头（`date`, `tags: [daily, localdesk-agent]`, `source`）；
 - **核心写入中枢 `sync_daily_til_to_vault(content, date_str=None)`**：
   - 智能检查当天文件是否存在；
   - 若已存在，自动寻找文件末尾，追加标准化隔离线与 Agent 卡片；
-  - 若不存在，全量组装 Frontmatter + 标题 + 内容后一次性落盘。
+  - 若不存在，全量组装 Frontmatter + 标题 + 内容后一次性落盘；
+  - 实测真机验证：成功无损追加落盘到 `D:\OneDrive\Obsidian_Vault\Daily_Reports\Daily_Report_2026-10-18.md`。
 
-### 任务 3：在 `schema.py` 与 `agent_loop.py` 挂载 D13 动作
-- 在 `schema.py` 的 `ToolCallDecision.action` 增加 `"sync_obsidian"` 动作，并扩展 `note_content` / `note_title` 等必要字段；
+### 任务 3：在 `schema.py` 与 `agent_loop.py` 挂载 D13 动作（已完成 ✅）
+- 在 `schema.py` 的 `ToolCallDecision.action` 增加 `"sync_obsidian"` 动作，并新增 `note_content` 专属字段；
 - 在 `agent_loop.py` 的提示词规范中注入 `sync_obsidian` 工具定义与场景说明；
 - 在分发器中完成函数挂接与异常自愈。
 
-### 任务 4：端到端真机验收
+### 任务 4：端到端真机验收（并入 D14 全量联调与状态机验收 🎯）
 - **场景测试**：
   1. 启动 `agent_loop.py`；
   2. 下达复合指令：*“帮我生成今天的 Git 技术日报，并直接同步进我的 Obsidian 每日笔记中”*；
@@ -111,7 +112,13 @@ flowchart TD
 
 ---
 
+## 🎯 下一站战役预告：D14 第二阶段功能全量联调与状态机验收 (第二阶段收官战)
+- **核心目标**：将 ReAct 循环、Git 日报生成、Undo 事务安全、Sandbox 路径防穿透、Obsidian 知识库生态打通进行端到端全链路集成与压力测试，完成第二阶段全面封板！
+
+---
+
 ## 📜 附录：已收官历史战役档案
 
 - [x] **D11 操作日志记录与一键撤销回滚机制 (Undo)**：原子事务日志 `.undo_log.json` + 逆向补偿还原（2026-10-14 攻克 ✅）
 - [x] **D12 沙箱目录限制与危险指令拦截加固 (Sandbox)**：`Path.resolve()` + `is_relative_to` 路径绝对囚禁 + 黑名单拦截 + ReAct 自愈（2026-10-16 攻克 ✅）
+- [x] **D13 Obsidian 本地笔记 Vault 自动写入与关联**：外部受信挂载点安检 + 智能无损追加（2026-10-18 攻克 ✅）

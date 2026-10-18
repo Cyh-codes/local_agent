@@ -24,6 +24,7 @@ class ToolCallDecision(BaseModel):
         "read_file",
         "rename_file",
         "undo",
+        "sync_obsidian",
         "finish",
     ] = Field(
         description="选择调用的工具: 若任务已全部解决无需再调工具,则必须选择 finish"
@@ -37,6 +38,10 @@ class ToolCallDecision(BaseModel):
     dst_path: str = Field(
         default="",
         description="当action为rename_file时的新目标文件路径; 其他动作留空 ''",
+    )
+    note_content: str = Field(
+        default="",
+        description="当action为sync_obsidian时,要同步的笔记正文 Markdown内容; 其他动作为空 ''",
     )
     final_answer: str = Field(
         default="",
@@ -54,7 +59,7 @@ if __name__ == "__main__":
     print("\n[test1] 送检数据中....")
     # model_validate_json 会自动拆包JSON并检查
     decision = ToolCallDecision.model_validate_json(good_json)
-    print("✅ 通过!!!")
+    print("通过!!!")
     print("为你解析对象属性")
     print(f"动作名称: {decision.action}")
     print(f"目标路径: {decision.target_path}")
@@ -79,5 +84,5 @@ if __name__ == "__main__":
     "final_answer": ""
     }"""
     react_decision = ToolCallDecision.model_validate_json(sample_json)
-    print(f"✅ 思考链: {react_decision.thought}")
-    print(f"✅ 决定动作: {react_decision.action}")
+    print(f" 思考链: {react_decision.thought}")
+    print(f" 决定动作: {react_decision.action}")
