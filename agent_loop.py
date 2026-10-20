@@ -7,7 +7,7 @@ from file_tools import (
     safe_rename_file,
     scan_directory,
 )
-from harness import ActionLoopGuard, ExecutionContext
+from harness import ActionLoopGuard, ExecutionContext, VerificationGate
 from obsidian_tools import sync_daily_til_to_vault
 from sandbox import SandboxError
 from schema import ToolCallDecision
@@ -43,7 +43,8 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 5. "rename_file": 重命名或移动文件（带原子事务日志，支持事后撤销）。参数：target_path(原始路径), dst_path(目标新路径)。
 6. "undo": 撤销回滚上一次文件操作。无需参数。
 7. "sync_obsidian": 将提炼好的复盘笔记或技术总结，智能同步追加进本地 Obsidian 知识库 (Daily_Reports 每日笔记)。参数：note_content(要同步写入的具体 Markdown 内容)。
-8. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
+8. "generate_git_report": 基于真实的Git commit记录与代码变更量,自动生成 Markdown 技术开发日报. 参数target_path(仓库路径, 默认 ".")
+9. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
 【沙箱安全守则（红线规约 · 严格遵守）】：
 1. 你当前运行在受保护的本地沙箱环境中，所有文件操作必须严格限制在当前工作目录下！
 2. 绝对严禁访问越界路径（如含有 '..' 的跨目录路径、'C:\\Windows' 等系统级目录）！
@@ -120,8 +121,17 @@ def run_agent(user_query: str):
         print(f"[动作 action]: {decision.action}")
         print(f"[目标 target]: {decision.target_path}")
 
-        # 6-A: 核心终止判断 (终点站): 如果判定完成，输出最终答案，优雅 brek 退出！
+        # 6-A: 核心终止判断 (终点站): 挂载 PI 事实门禁核验物理变动, 杜绝凭空捏造谎报!
         if decision.action == "finish":
+            passed, reject_msg = VerificationGate.assert_completion(
+                user_query=user_query,
+                final_answer=decision.final_answer,
+                physical_mutations_count=len(ctx.physical_mutations),
+            )
+            if not passed:
+                print("\n [门禁拦截] 发现模型谎报完成,执行强制驳回! ")
+                observations.append(reject_msg)
+                continue
             print("\n" + "=" * 50)
             print("[任务圆满完成] 最终汇报:")
             print("=" * 50)
@@ -159,6 +169,7 @@ def run_agent(user_query: str):
             elif decision.action == "clean_duplicates":
                 dups = find_duplicate_files(decision.target_path)
                 preview_and_clean_duplicates(dups)
+                ctx.record_mutation("清理重复文件")
                 obs = "重复文件清理流程已触发并由人工确认完毕"
 
             elif decision.action == "read_file":
@@ -176,25 +187,52 @@ def run_agent(user_query: str):
 
             elif decision.action == "rename_file":
                 ok, msg = safe_rename_file(decision.target_path, decision.dst_path)
+                if ok:
+                    ctx.record_mutation(
+                        f"重命名文件: {decision.target_path} -> {decision.dst_path}"
+                    )
                 obs = msg
                 print(f"[环境反馈]: {msg}")
 
             elif decision.action == "undo":
                 ok, msg = undo_last_operation()
+                if ok:
+                    ctx.record_mutation("执行撤销回滚")
                 obs = msg
                 print(f"[环境反馈]: {msg}")
 
             elif decision.action == "sync_obsidian":
                 content_to_sync = decision.note_content or decision.thought
                 ok, msg = sync_daily_til_to_vault(content_to_sync)
+                if ok:
+                    ctx.record_mutation("同步文件到Obsidian")
                 obs = msg
                 print(f"[环境反馈]: {msg}")
 
+            elif decision.action == "generate_git_report":
+                from report_generator import generate_daily_report
+
+                report_msg = generate_daily_report(
+                    repo_path=decision.target_path if decision.target_path else ".",
+                    since="today",
+                )
+                ctx.record_mutation("生成Git开发日报")
+                obs = f"Git 日报生成结果: \n{report_msg}"
+                print("[环境反馈]: 成功生成Git 开发日报")
+
         except SandboxError as se:
-            obs = f"[安全红线拦截]: {se}"
+            # 透传具体沙箱异常类名 (如SandboxViolationError 或 SensitivePathError)
+            obs = f"[安全红线拦截 - {type(se).__name__}]: {se}"
             print(f"\n[安全红线拦截]: {se}")
+
+        except FileNotFoundError as fe:
+            # 明确告诉模型: 找不到文件,就别做无谓尝试了
+            obs = f"[系统出错 - FileNotFoundError]: 未在目录中找到文件 '{decision.target_path}', 请检查文件名拼写或向用户说明文件缺失! "
+            print(f"\n[文件缺失]: {fe}")
+
         except Exception as err:
-            obs = "[系统异常]: 工具执行失败"
+            # 透传真实异常类型与报错字符串
+            obs = f"[工具异常 - {type(err).__name__}]: {err}"
             print(f"\n[工具异常]: {err}")
 
         # 8. 将本轮工具结果当做下一轮准备

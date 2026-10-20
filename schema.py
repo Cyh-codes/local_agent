@@ -25,6 +25,7 @@ class ToolCallDecision(BaseModel):
         "rename_file",
         "undo",
         "sync_obsidian",
+        "generate_git_report",
         "finish",
     ] = Field(
         description="选择调用的工具: 若任务已全部解决无需再调工具,则必须选择 finish"
