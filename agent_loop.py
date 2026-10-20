@@ -7,6 +7,7 @@ from file_tools import (
     safe_rename_file,
     scan_directory,
 )
+from harness import ActionLoopGuard, ExecutionContext
 from obsidian_tools import sync_daily_til_to_vault
 from sandbox import SandboxError
 from schema import ToolCallDecision
@@ -85,6 +86,9 @@ def run_agent(user_query: str):
     print(f"S-T-A-R-T [任务启动]: {user_query}")
     print(f"{'=' * 50}")
 
+    guard = ActionLoopGuard()
+    ctx = ExecutionContext()
+
     # 1:初始化属于本轮的历史观察记忆和安全熔断步数
     observations: list[str] = []
     max_step = 5  # 思考不宜多
@@ -124,15 +128,19 @@ def run_agent(user_query: str):
             print(decision.final_answer.strip())
             break
 
-        # 6-B: 防复读机干预：只要历史记录中已经成功执行过 read_file，坚决拦截重复读取，强制引导收尾！
-        if decision.action == "read_file" and any(
-            "[read_file]" in o and "成功" in o for o in observations
-        ):
-            print("[系统干预] 文件此前已成功读取！拦截重复调用，强制引导 finish！")
-            observations.append(
-                "[系统干预]: 目标文件内容已经读取成功！严禁再次调用 read_file！你当前必须立即选择 'finish' 动作，并在 final_answer 中基于已读取的内容给出 3 点总结！"
-            )
+        # 6-B1: 动作死循环防撞墙拦截(ActionLoopGuard)
+        if not guard.check(decision.action, decision.target_path):
+            msg = f"[系统干预]: 你已连续重复发起 ({decision.action}, {decision.target_path}), 严禁死循环撞墙! 请立即反思更换西东方向或收敛总结!"
+            print(f"\n{msg}")
+            observations.append(msg)
             continue
+        # 6-B2: 单文件重复读取拦截(解封多文件对比)
+        if decision.action == "read_file" and ctx.is_already_read(decision.target_path):
+            msg = f"[系统干预]: 目标文件 '{decision.target_path}' 此前已经读取过了, 严禁重复读同文件! 若已掌握足够信息请立即 finish, 否则请读取其他文或调用其它工具!"
+            print(f"\n{msg}")
+            observations.append(msg)
+            continue
+
         # 7:调度本地真实工具,捕获环境观察结果
         obs = ""
         try:
