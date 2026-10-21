@@ -110,6 +110,8 @@ flowchart TD
     Executor --> UndoLog[("Undo Log / SQLite 审计表")]
     Executor --> Result(["输出最终结果 / 触发回滚"])
 ```
+
+<div align="center"><b>图 1：系统架构与执行流设计</b></div>
 ---
 
 ## 六、具体时间表：敏捷迭代与核心攻坚计划 (09/11 - 11/20)
@@ -130,6 +132,8 @@ gantt
     section 第四阶段：量化交付与求职投递对齐
     简历亮点提炼/协同TaskFlow双项目/南昌海投 (D21-D30) :d1, 2026-11-06, 2026-11-20
 ```
+
+<div align="center"><b>图 2：具体时间表：敏捷迭代与核心攻坚计划</b></div>
 
 ### 第一阶段：底层基座与模型执行闭环 (09/11 ～ 09/29 已全量收官 ✅)
 - **09/11 (D1) 环境就绪与 Baseline 验证**
@@ -228,6 +232,8 @@ flowchart TD
     title_diff --> b4
     title_diff --> b5
 ```
+
+<div align="center"><b>图 3：必须做出的核心差异化</b></div>
 1. **本地优先与隐私绝对合规**：所有分析、总结、索引、笔记均在端侧完成，联网仅限于明确指定的只读资讯采集。
 2. **小模型能力边界精准适配**：清晰划分 7B 与确定性代码的职责，杜绝将模型当作通用虚拟机使用。
 3. **闭环可审计与可逆性**：任何文件写入、移动、重命名均产生结构化日志，随时支持精确回滚。
@@ -308,6 +314,8 @@ flowchart TD
 
     p1 --> p2 --> p3
 ```
+
+<div align="center"><b>图 4：月 10 日后后续演进路线</b></div>
 ---
 
 ## 十三、进阶拓展方案：端侧多模型分级协同与端云混合架构 (Tiered & Hybrid Architecture)
@@ -341,6 +349,8 @@ flowchart TD
     FastExec --> Done(["终端输出 / 落盘"])
     SlowBrain --> Done
 ```
+
+<div align="center"><b>图 5：双模型快慢脑协同架构</b></div>
 ---
 
 ### 3. 端云混合双轨制与隐私防线 (Hybrid Edge-Cloud)

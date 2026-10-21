@@ -7,6 +7,25 @@
 
 ## 一、 先进理论与体系：Harness Engineering（脚手架工程学）
 
+```mermaid
+flowchart TD
+    subgraph Harness ["🛡️ Agent Harness Engineering (脚手架工程学运行舱)"]
+        direction TB
+        Persist["💾 <b>会话持久化与状态机</b><br/>(Session Memory & State Machine)"]
+        Sandbox["📦 <b>执行沙箱与安全隔离</b><br/>(Terminal Sandbox & Path Isolation)"]
+        SelfHeal["🔄 <b>异常熔断与动态自愈</b><br/>(Crash Prevention & Auto Self-Healing)"]
+        ContextEng["🎯 <b>上下文动态投喂与修剪</b><br/>(Dynamic Context & Token Budgeting)"]
+        Audit["📝 <b>原子审计与回滚补偿</b><br/>(WAL Audit Log & Undo Engine)"]
+    end
+
+    User["👤 用户指令 / 测试任务 (SWE-bench)"] --> Harness
+    Harness <--> LLM["🧠 大模型推理核心 (LLM Inference Core)"]
+    Harness --> Env["🖥️ 本地操作系统 / 研发环境"]
+```
+
+<div align="center"><b>图 1.1：Agent Harness Engineering (脚手架工程学) 核心架构分层图</b></div>
+
+
 你在 `minimal-agent.com` 中看到的“异常控制流、终端沙箱、自愈循环”，在业界和学术界被称为 **Harness Engineering（脚手架工程学）**。它不是调提示词，而是为大模型构建运行时的“运行舱、外骨骼与熔断机制”。
 
 | 体系 / 论文 / 规范 | 出处 / 仓库 | 核心技术价值 |
