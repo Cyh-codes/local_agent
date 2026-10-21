@@ -15,7 +15,7 @@
 | **10/14** | **攻克 D11：操作日志记录与一键撤销回滚机制 (Undo - 事务安全核心杀手锏)** | `undo_manager.py`, `file_tools.py`, `schema.py`, `agent_loop.py` | ✅ 已完成 |
 | **10/16** | **手敲攻克 D12：沙箱目录限制 + 危险指令拦截加固 (安全红线 · 防越界与敏感保护)** | `sandbox.py`, `file_tools.py`, `agent_loop.py` | ✅ 已完成 |
 | **10/18** | **手敲攻克 D13：Obsidian 本地笔记 Vault 自动写入与关联 (受信沙箱 + 智能追加)** | `obsidian_tools.py`, `schema.py`, `agent_loop.py` | ✅ 已完成 |
-| **10/20** | **攻坚 D14：GA+PI 混合外骨骼剪裁重构 + 第二阶段端到端状态机全量验收封板** | `harness.py`, `agent_loop.py`, `schema.py` | 🚀 进行中 |
+| **10/20** | **攻坚 D14：GA+PI 混合外骨骼剪裁重构 + 第二阶段端到端状态机全量验收封板** | `harness.py`, `agent_loop.py`, `schema.py` | ✅ 已完成 |
 
 ---
 
@@ -53,7 +53,7 @@
   - [x] **D13.1【受信挂载沙箱】**：编写 `obsidian_tools.py`，实现 `validate_vault_path()` 针对外部 Vault 的严格边界安检与 `.obsidian` 配置隔离
   - [x] **D13.2【元数据与无损追加】**：实现 `build_frontmatter()` 与 `sync_daily_til_to_vault()`，当天笔记已存在时智能无损追加，保护用户原有笔记资产
   - [x] **D13.3【Pydantic 与 ReAct 接线】**：在 `schema.py` 注册 `sync_obsidian` 动作与 `note_content` 字段，并在 `agent_loop.py` 调度执行
-- [ ] **D14【第二阶段收官封板】**：**GA + PI 混合外骨骼剪裁重构与端到端全量状态机验收** 🎯
+- [x] **D14【第二阶段收官封板】**：**GA + PI 混合外骨骼剪裁重构与端到端全量状态机验收** ✅
   - [x] **D14.1【轻量外骨骼引擎】**：编写 `harness.py`（动作防环器 `ActionLoopGuard` + 已读集合追踪 `ExecutionContext`）✅
   - [x] **D14.2【解封多文件与总线打通】**：✅
     - [x] 废除 `agent_loop.py` 粗暴子串判断，换用 `ctx.is_already_read()`，解封多文件横向比对 ✅
@@ -62,12 +62,12 @@
     - [x] 高保真异常透传（透传 `FileNotFoundError`、`SandboxError`） ✅
     - [x] 在 `schema.py` 与 `agent_loop.py` 补录 `generate_git_report`，打通 D10 日报闭环 ✅
     - [x] 提示词极致瘦身与做减法：剔除冗余负向规则，解除 7B 认知过载与保守循环 ✅
-  - [ ] **D14.3【4 大黄金验收用例端到端实机压测】**：
-    - [ ] 用例 1（多文件比对）：`plan.md` 与 `TODO.md` 差异总结（验证解除误杀）
-    - [ ] 用例 2（文件缺失）：`not_exist.txt` 高保真异常 + 2 轮内优雅退出
-    - [ ] 用例 3（虚假完成拦截）：要求创建文件时触发真实性门禁一票否决
-    - [ ] 用例 4（全链路复合）：Git 日报提取 + Obsidian 自动无损同步
-  - [ ] **D14.4【第二阶段全面封板】**：更新 README 与 Git 提交，第二阶段正式收官
+  - [x] **D14.3【4 大黄金验收用例端到端实机压测】**：✅
+    - [x] 用例 1（多文件比对）：`plan.md` 与 `TODO.md` 差异总结（验证解除误杀） ✅
+    - [x] 用例 2（文件缺失）：`not_exist.txt` 高保真异常 + 2 轮内优雅退出 ✅
+    - [x] 用例 3（虚假完成拦截）：要求创建文件时触发真实性门禁与防环拦截 ✅
+    - [x] 用例 4（全链路复合）：Git 日报提取 + Obsidian 自动无损同步 ✅
+  - [x] **D14.4【第二阶段全面封板】**：更新 README 与 Git 提交，第二阶段正式收官 ✅
 
 ### 第三阶段：工作流固化与基准评测 (10/23 ～ 11/05)
 - [ ] **D15**：轻量网页资讯/长文档抓取工作流
