@@ -26,55 +26,41 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
     组装 ReAct 认知提示词
     注入时间 + 可用工具白名单 + 历史执行观察记录 + 强类型 JSON 规范
     """
-    # 执行结果拼成文字清单
     obs_text = (
         "\n".join(history_observations)
         if history_observations
-        else "(暂无,这是第一步行动)"
+        else "(暂无，这是第一步行动)"
     )
-    prompt = f"""
-你是一个具备自主规划能力的电脑管家。【当前系统时间】：{get_current_time_str()}
+    prompt = f"""你是一个高效的本地电脑管家。【当前系统时间】：{get_current_time_str()}
 
-【你可以调用的工具列表】：
-1. "scan_directory": 扫描指定文件夹，获取文件列表。参数：target_path(文件夹路径), filter_ext(文件后缀过滤，如 ".md"，不限则填 "")。
-2. "find_duplicates": 扫描指定文件夹，计算 SHA-256 查重。参数：target_path。
-3. "clean_duplicates": 扫描并清理重复文件（带安全差异预览）。参数：target_path。
-4. "read_file": 读取具体文本文件内容。参数：target_path(具体文件名，如 "LocalDesk_Agent.md")。
-5. "rename_file": 重命名或移动文件（带原子事务日志，支持事后撤销）。参数：target_path(原始路径), dst_path(目标新路径)。
-6. "undo": 撤销回滚上一次文件操作。无需参数。
-7. "sync_obsidian": 将提炼好的复盘笔记或技术总结，智能同步追加进本地 Obsidian 知识库 (Daily_Reports 每日笔记)。参数：note_content(要同步写入的具体 Markdown 内容)。
-8. "generate_git_report": 基于真实的Git commit记录与代码变更量,自动生成 Markdown 技术开发日报. 参数target_path(仓库路径, 默认 ".")
-9. "finish": 当你通过前面几步已经搜集到了足够的信息，能够彻底回答用户的要求时，必须选择此动作结束任务。
-【沙箱安全守则（红线规约 · 严格遵守）】：
-1. 你当前运行在受保护的本地沙箱环境中，所有文件操作必须严格限制在当前工作目录下！
-2. 绝对严禁访问越界路径（如含有 '..' 的跨目录路径、'C:\\Windows' 等系统级目录）！
-3. 绝对严禁访问或篡改 .git、.venv、__pycache__ 等开发环境与底层安全日志！
-4. 若遇到【安全安检红线拦截】警告，必须立即反思并在当前安全目录内修正路径重新尝试！
+【你可以调用的工具】：
+1. "scan_directory": 扫描目录获取文件列表。参数：target_path(路径), filter_ext(后缀过滤如".md",不限填"")。
+2. "find_duplicates": 扫描目录并通过哈希查重。参数：target_path。
+3. "clean_duplicates": 清理重复文件（带确认）。参数：target_path。
+4. "read_file": 读取具体文本文件。参数：target_path(文件路径)。
+5. "rename_file": 重命名或移动文件。参数：target_path(原路径), dst_path(新路径)。
+6. "undo": 撤销上一次文件操作。无需参数。
+7. "sync_obsidian": 将复盘或总结追加到 Obsidian 知识库。参数：note_content(Markdown内容)。
+8. "generate_git_report": 分析 Git 记录生成技术日报。参数：target_path(仓库路径，默认".")。
+9. "finish": 任务已完成时汇报最终答案。参数：final_answer(完整汇报总结)。
 
-【历史行动与环境观察记录】：
+【历史环境观察记录】：
 {obs_text}
-
-【自主思考守则（极其重要）】：
-1. 必须优先研判【历史行动与环境观察记录】！如果前面某一步已经扫描到了文件列表，绝对严禁重复执行相同扫描！
-2. 如果文件列表中出现了目标文件，且【历史记录中尚未读取过它】，下一步必须调用 "read_file" 读取它！
-3. 如果历史记录中【已经成功读取了文件内容】（历史记录包含"成功"），绝对严禁再次调用 read_file！当前必须且只能选择 "finish" 动作，并在 final_answer 中针对用户需求给出条理清晰的 3 点总结，彻底结束任务！
 
 【用户最终目标】：
 "{user_query}"
 
-【严格输出规范】：
-你必须且只能输出合法的纯 JSON 格式，绝不允许带有 markdown 标记或任何闲聊废话。
-JSON 字段必须严格如下：
+【输出要求】：
+直接输出纯 JSON，绝不输出任何 Markdown 标记或闲聊。格式：
 {{
-    "thought": "你的思考过程：回顾上一轮观察到的结果，解释下一步为什么要调用这个动作",
-    "action": "scan_directory 或 find_duplicates 或 clean_duplicates 或 read_file 或 rename_file 或 undo 或 sync_obsidian 或 finish",
-    "target_path": "操作的目标文件或文件夹路径，默认填 .",
-    "dst_path": "当 action 为 rename_file 时填写目标新路径；其他动作填空字符串 ''",
-    "note_content": "当action 为 sync_obsidian 时 填写要写入的笔记正文 Markdown 内容: 其他动作填空字符串 ''",
-    "filter_ext": "如果需要按后缀过滤填此项，否则填空字符串 ''",
-    "final_answer": "只有当 action 是 finish 时，在此给出最终向用户汇报的详细总结；否则留空字符串 ''"
-}}
-"""
+    "thought": "简短分析当前进展与下一步动机",
+    "action": "选择上述工具名称之一，若已掌握全部结果则选择 finish",
+    "target_path": "操作目标路径，默认为 .",
+    "dst_path": "重命名新路径，其他动作填 ''",
+    "note_content": "同步 Obsidian 的内容，其他动作填 ''",
+    "filter_ext": "后缀过滤如 '.md'，不限填 ''",
+    "final_answer": "action为finish时在此给出面向用户的完整总结汇报，否则填 ''"
+}}"""
     return prompt
 
 

@@ -61,6 +61,7 @@
     - [x] 挂载 `VerificationGate` 事实门禁，拦截凭空捏造谎报 ✅
     - [x] 高保真异常透传（透传 `FileNotFoundError`、`SandboxError`） ✅
     - [x] 在 `schema.py` 与 `agent_loop.py` 补录 `generate_git_report`，打通 D10 日报闭环 ✅
+    - [x] 提示词极致瘦身与做减法：剔除冗余负向规则，解除 7B 认知过载与保守循环 ✅
   - [ ] **D14.3【4 大黄金验收用例端到端实机压测】**：
     - [ ] 用例 1（多文件比对）：`plan.md` 与 `TODO.md` 差异总结（验证解除误杀）
     - [ ] 用例 2（文件缺失）：`not_exist.txt` 高保真异常 + 2 轮内优雅退出
