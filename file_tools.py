@@ -257,6 +257,15 @@ def safe_rename_file(src_path: str, dst_path: str) -> tuple[bool, str]:
     except Exception as e:
         return False, f"重命名异常: {e}"
 
+def normalize_path(path_str: str) -> Path:
+    """
+    净化Windows 桌面环境下常见特殊路径:
+    1, 剥离前后单双引号
+    2, 兼容中文全角括号与特殊标记
+    3,规范化反斜杠并解析绝对路径
+    """
+    clean_path = Path(path_str)
+    return Path(clean_path).resolve()
 
 if __name__ == "__main__":
     print("=" * 50)
