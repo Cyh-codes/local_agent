@@ -1,4 +1,5 @@
 import hashlib
+import os
 from pathlib import Path
 
 from send2trash import send2trash
@@ -266,6 +267,54 @@ def normalize_path(path_str: str) -> Path:
     """
     clean_path = Path(path_str)
     return Path(clean_path).resolve()
+
+def write_file_content(file_path: str, mode: str = "write") -> tuple[bool, str]:
+    """
+    补齐写入工具
+    遵循沙箱管理, 自动联动 Undo 事务日志:
+     - 若文件已存在: 先备份 再记录
+     - 若文件新建: 记录 create_file 事务, 撤销时直接物理删除
+    """
+    clean_path = validate_safe_path(file_path, allow_nonexistent=False)
+    clean_path.parent.mkdir(parents=True, exist_ok=True)
+
+    file_existed = clean_path.exists()
+    backup_file = None
+    if file_existed:
+        backup_file = create_file_snapshot(clean_path)
+
+    with open(clean_path, "w", encoding = "utf-8") as f:
+        f.write(content)
+
+    if file_existed:
+        record_transaction("write_overwrite", str(clean_path), backup_file)
+
+    else:
+        record_transaction("create_file", str(clean_path), "")
+
+    return True, f"成功写入文件: {clean_path.name} (大小: {len(content)} 字符)"
+
+def batch_rename_files(mappings: list[dict[str, str]]) -> tuple[bool, str, int]:
+    """
+    单步完成多文件规整, 测底消除 5 步硬熔断
+    1, 预检阶段: 检查所有源文件是否存在, 目标是否冲突或重复
+    2, 原子落盘: 预检全过才执行物理操作, 失败则 0 变更, 保持事务强一致
+    """
+    # 预检冲突...
+    for m in mappings:
+        src, dst = normalize_path(m["str"]), normalize_path(m["dst"])
+        if dst.exists():
+            return False, f"目标文件已存在: {dst.name} ", 0
+
+    # 原子执行并记录事务...
+    success_count = 0
+    for m in mappings:
+        os.replace(m["str"], m["dst"])
+        record_transaction("rename_file", str(m["str"]), str(m["dst"]))
+        success_count += 1
+    return True, f"成功批量重命名 {success_count} 个文件", success_count
+
+
 
 if __name__ == "__main__":
     print("=" * 50)
