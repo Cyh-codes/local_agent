@@ -159,11 +159,15 @@ def run_agent(user_query: str):
                 obs = "重复文件清理流程已触发并由人工确认完毕"
 
             elif decision.action == "read_file":
-                content = read_file_content(decision.target_path, chunk_index= decision.chunk_index, keyword = decision.keyword)
-                obs = (
-                    f"读取文件'{decision.target_path}' 成功, 内容如下: \n{content}"
+                content, meta = read_file_content(
+                    decision.target_path,
+                    chunk_index=decision.chunk_index,
+                    keyword=decision.keyword,
                 )
-                print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
+                obs = (
+                    f"读取文件'{decision.target_path}' 成功 [元数据: {meta}], 内容如下: \n{content}"
+                )
+                print(f"[环境反馈]: 成功读取文件 ({meta})")
 
             elif decision.action == "rename_file":
                 ok, msg = safe_rename_file(decision.target_path, decision.dst_path)

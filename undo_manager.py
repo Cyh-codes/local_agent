@@ -26,12 +26,9 @@ class TransactionRecord(BaseModel):
         description="全局唯一流水号",
     )
 
-    # 动作类型: rename / move(只允许)
-    action_type: Literal["rename", "move"] = Field(description="操作类型")
-
-    # 正向操作的原路径和新路径
-    src_path: str = Field(description="原始文件路径")
-    dst_path: str = Field(description="目标文件路径")
+    action_type: Literal["rename", "move", "create_file", "write_overwrite"] = Field(description="操作类型")
+    src_path: str = Field(description="原始文件路径或操作目标")
+    dst_path: str = Field(default="", description="目标文件路径或备份快照文件路径")
 
     # 时间戳记录
     timestamp: str = Field(
@@ -69,9 +66,9 @@ def save_undo_log(
 
 # 记录一次新事务
 def record_transaction(
-    action_type: Literal["rename", "move"],
+    action_type: Literal["rename", "move", "create_file", "write_overwrite"],
     src_path: str,
-    dst_path: str,
+    dst_path: str = "",
     log_path: Path = DEFAULT_LOG_PATH,
 ) -> TransactionRecord:
     """
@@ -141,6 +138,34 @@ def undo_last_operation(log_path: Path=DEFAULT_LOG_PATH) -> tuple[bool, str]:
         save_undo_log(history, log_path)
 
         return True, f"[撤销成功] 已回滚事务 [{tx_id}] \n 成功将 {dst_path.name} 恢复为 {src_path.name}"
+
+    elif action_type == "create_file":
+        # 新建文件的撤销：直接物理删除
+        target = src_path
+        if target.exists():
+            try:
+                target.unlink()
+            except Exception as e:
+                return False, f"[回滚物理执行异常] 删除新建文件失败: {e}"
+        history[idx]["status"] = "rolled_back"
+        save_undo_log(history, log_path)
+        return True, f"[撤销成功] 已回滚事务 [{tx_id}] \n 成功删除新建文件 {target.name}"
+
+    elif action_type == "write_overwrite":
+        # 覆盖写入的撤销：从备份快照文件还原
+        target = src_path
+        backup = dst_path
+        if not backup.exists():
+            return False, f"[撤销失败] 备份快照文件不存在: {backup}"
+        try:
+            shutil.copy2(str(backup), str(target))
+            backup.unlink()  # 还原后清理快照
+        except Exception as e:
+            return False, f"[回滚物理执行异常] 快照还原失败: {e}"
+
+        history[idx]["status"] = "rolled_back"
+        save_undo_log(history, log_path)
+        return True, f"[撤销成功] 已回滚事务 [{tx_id}] \n 成功从快照还原文件 {target.name}"
 
     return False, f"[撤销失败] 不支持撤销的动作类型: {action_type}"
 

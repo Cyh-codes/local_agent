@@ -46,7 +46,7 @@ class ToolCallDecision(BaseModel):
         default="",
         description="当 action 为 write_file 时要写入的文件正文内容"
     )
-    ename_mappings: list[dict] = Field(
+    rename_mappings: list[dict] = Field(
         default_factory=list,
         description="当 action 为 batch_rename 时的映射列表 [{'src': '...', 'dst': '...'}]"
     )

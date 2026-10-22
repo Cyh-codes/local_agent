@@ -1,5 +1,7 @@
 import hashlib
 import os
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 from send2trash import send2trash
@@ -199,32 +201,45 @@ def read_file_content(file_path: str, chunk_index: int = 1, chunk_size: int = 15
     1, chunk_index 分块翻页, 保留全部正文
     2, keyword 极简检索模式: 仅提取匹配行及行号
     """
-    clean_path = normalize_path(file_path)
-    with open(clean_path, "r", encoding="utf-8", errors="ignore") as f:
-        lines = f.readlines()
-        content = "".join(lines)
+    clean_path = validate_safe_path(file_path)
+    if not clean_path.exists() or not clean_path.is_file():
+        return f"[错误] 文件不存在或不是有效文件: {file_path}", {}
 
-        tool_chars = len(content)
-        # 关建词检索
-        if keyword.strip():
-            matched_lines = [f"L{idx+1}: {line.strip()}" for idx, line in enumerate(lines) if keyword.lower() in line.lower()]
-            return "\n".join(matched_lines) if matched_lines else "未检索到匹配关键词内容", {
-                "mode": "grep",
-                "matched_lines": len(matched_lines)
-            }
+    try:
+        content = clean_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        try:
+            content = clean_path.read_text(encoding="gbk", errors="ignore")
+        except Exception as e:
+            return f"[错误] 文件编码无法解析: {e}", {}
 
-#       # 分页切片模式
-        total_chunks = max(1, (total_chars + chunk_size - 1) // chunk_size)
-        start_pos = (chunk_index - 1) * chunk_size
-        end_pos = min(start_pos + chunk_size, total_chunks)
-        chunk_text = content[start_pos:end_pos]
-        return chunk_text, {
-            "mode": "chunk",
-            "current_chunk": chunk_index,
-            "total_chunks": total_chunks,
-            "total_chars": tool_chars,
-            "has_more": chunk_index < total_chunks
+    lines = content.splitlines(keepends=True)
+    total_chars = len(content)
+
+    # 关键词检索
+    if keyword and keyword.strip():
+        matched_lines = [f"L{idx+1}: {line.strip()}" for idx, line in enumerate(lines) if keyword.lower() in line.lower()]
+        return "\n".join(matched_lines) if matched_lines else f"未检索到匹配关键词 '{keyword}' 的内容", {
+            "mode": "grep",
+            "keyword": keyword,
+            "matched_lines": len(matched_lines),
+            "total_lines": len(lines)
         }
+
+    # 分页切片模式
+    chunk_size = max(100, chunk_size)
+    total_chunks = max(1, (total_chars + chunk_size - 1) // chunk_size)
+    chunk_index = max(1, min(chunk_index, total_chunks))
+    start_pos = (chunk_index - 1) * chunk_size
+    end_pos = min(start_pos + chunk_size, total_chars)
+    chunk_text = content[start_pos:end_pos]
+    return chunk_text, {
+        "mode": "chunk",
+        "current_chunk": chunk_index,
+        "total_chunks": total_chunks,
+        "total_chars": total_chars,
+        "has_more": chunk_index < total_chunks
+    }
 
 
 
@@ -263,54 +278,78 @@ def normalize_path(path_str: str) -> Path:
     净化Windows 桌面环境下常见特殊路径:
     1, 剥离前后单双引号
     2, 兼容中文全角括号与特殊标记
-    3,规范化反斜杠并解析绝对路径
+    3, 规范化反斜杠并解析绝对路径
     """
-    clean_path = Path(path_str)
-    return Path(clean_path).resolve()
+    cleaned = str(path_str).strip().strip("'\"").strip()
+    return Path(cleaned).resolve()
 
-def write_file_content(file_path: str, mode: str = "write") -> tuple[bool, str]:
+
+def create_file_snapshot(file_path: Path) -> str:
+    """
+    创建文件快照备份，存放在 .localdesk_backup 目录下
+    """
+    backup_dir = file_path.parent / ".localdesk_backup"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    backup_file = backup_dir / f"{file_path.stem}_{timestamp}{file_path.suffix}"
+    shutil.copy2(str(file_path), str(backup_file))
+    return str(backup_file)
+
+
+def write_file_content(file_path: str, content: str, mode: str = "write") -> tuple[bool, str]:
     """
     补齐写入工具
     遵循沙箱管理, 自动联动 Undo 事务日志:
-     - 若文件已存在: 先备份 再记录
+     - 若文件已存在: 先备份 再记录 write_overwrite 事务
      - 若文件新建: 记录 create_file 事务, 撤销时直接物理删除
     """
-    clean_path = validate_safe_path(file_path, allow_nonexistent=False)
+    clean_path = validate_safe_path(file_path, allow_nonexistent=True)
     clean_path.parent.mkdir(parents=True, exist_ok=True)
 
     file_existed = clean_path.exists()
-    backup_file = None
+    backup_file = ""
     if file_existed:
         backup_file = create_file_snapshot(clean_path)
 
-    with open(clean_path, "w", encoding = "utf-8") as f:
+    with open(clean_path, "w", encoding="utf-8") as f:
         f.write(content)
 
     if file_existed:
         record_transaction("write_overwrite", str(clean_path), backup_file)
-
     else:
         record_transaction("create_file", str(clean_path), "")
 
     return True, f"成功写入文件: {clean_path.name} (大小: {len(content)} 字符)"
 
+
 def batch_rename_files(mappings: list[dict[str, str]]) -> tuple[bool, str, int]:
     """
-    单步完成多文件规整, 测底消除 5 步硬熔断
+    单步完成多文件规整, 彻底消除 5 步硬熔断
     1, 预检阶段: 检查所有源文件是否存在, 目标是否冲突或重复
     2, 原子落盘: 预检全过才执行物理操作, 失败则 0 变更, 保持事务强一致
     """
     # 预检冲突...
     for m in mappings:
-        src, dst = normalize_path(m["str"]), normalize_path(m["dst"])
+        src_str = m.get("src", "")
+        dst_str = m.get("dst", "")
+        if not src_str or not dst_str:
+            return False, "映射项必须包含 'src' 和 'dst'", 0
+
+        src = validate_safe_path(src_str, allow_nonexistent=False)
+        dst = validate_safe_path(dst_str, allow_nonexistent=True)
+        if not src.exists():
+            return False, f"源文件不存在: {src.name}", 0
         if dst.exists():
-            return False, f"目标文件已存在: {dst.name} ", 0
+            return False, f"目标文件已存在: {dst.name}", 0
 
     # 原子执行并记录事务...
     success_count = 0
     for m in mappings:
-        os.replace(m["str"], m["dst"])
-        record_transaction("rename_file", str(m["str"]), str(m["dst"]))
+        src = validate_safe_path(m["src"], allow_nonexistent=False)
+        dst = validate_safe_path(m["dst"], allow_nonexistent=True)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        src.rename(dst)
+        record_transaction("rename", str(src), str(dst))
         success_count += 1
     return True, f"成功批量重命名 {success_count} 个文件", success_count
 
