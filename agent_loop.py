@@ -37,12 +37,14 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 1. "scan_directory": 扫描目录获取文件列表。参数：target_path(路径), filter_ext(后缀过滤如".md",不限填"")。
 2. "find_duplicates": 扫描目录并通过哈希查重。参数：target_path。
 3. "clean_duplicates": 清理重复文件（带确认）。参数：target_path。
-4. "read_file": 读取具体文本文件。参数：target_path(文件路径)。
-5. "rename_file": 重命名或移动文件。参数：target_path(原路径), dst_path(新路径)。
-6. "undo": 撤销上一次文件操作。无需参数。
-7. "sync_obsidian": 将复盘或总结追加到 Obsidian 知识库。参数：note_content(Markdown内容)。
-8. "generate_git_report": 分析 Git 记录生成技术日报。参数：target_path(仓库路径，默认".")。
-9. "finish": 任务已完成时汇报最终答案。参数：final_answer(完整汇报总结)。
+4. "read_file": 读取具体文本文件。参数：target_path(文件路径), chunk_index(分块页码，默认1), keyword(搜索关键词，不限填"")。
+5. "write_file": 创建新文件或覆盖写入已有文件。参数：target_path(目标文件路径), file_content(写入的完整正文内容)。
+6. "batch_rename": 单步批量重命名多个文件。参数：rename_mappings(格式如[{"src":"原路径","dst":"新路径"}])。
+7. "rename_file": 重命名或移动单文件。参数：target_path(原路径), dst_path(新路径)。
+8. "undo": 撤销上一次文件操作。无需参数。
+9. "sync_obsidian": 将复盘或总结追加到 Obsidian 知识库。参数：note_content(Markdown内容)。
+10. "generate_git_report": 分析 Git 记录生成技术日报。参数：target_path(仓库路径，默认".")。
+11. "finish": 任务已完成时汇报最终答案。参数：final_answer(完整汇报总结)。
 
 【历史环境观察记录】：
 {obs_text}
@@ -57,6 +59,10 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
     "action": "选择上述工具名称之一，若已掌握全部结果则选择 finish",
     "target_path": "操作目标路径，默认为 .",
     "dst_path": "重命名新路径，其他动作填 ''",
+    "file_content": "写入文件的正文内容，其他动作填 ''",
+    "rename_mappings": "批量改名列表，如 [{'src': 'a.txt', 'dst': 'b.txt'}]，其他动作填 []",
+    "keyword": "read_file 时的搜索关键词，无则填 ''",
+    "chunk_index": 1,
     "note_content": "同步 Obsidian 的内容，其他动作填 ''",
     "filter_ext": "后缀过滤如 '.md'，不限填 ''",
     "final_answer": "action为finish时在此给出面向用户的完整总结汇报，否则填 ''"
@@ -78,7 +84,7 @@ def run_agent(user_query: str):
 
     # 1:初始化属于本轮的历史观察记忆和安全熔断步数
     observations: list[str] = []
-    max_step = 5  # 思考不宜多
+    max_step = 8  # 适度放宽最大步数，支持多文件翻页比对与组合任务
     for step in range(1, max_step + 1):
         print(f"\n --- 思考轮次 [{step}/{max_step}] ---")
 
@@ -130,12 +136,13 @@ def run_agent(user_query: str):
             print(f"\n{msg}")
             observations.append(msg)
             continue
-        # 6-B2: 单文件重复读取拦截(解封多文件对比)
-        if decision.action == "read_file" and ctx.is_already_read(decision.target_path):
-            msg = f"[系统干预]: 目标文件 '{decision.target_path}' 此前已经读取过了, 严禁重复读同文件! 若已掌握足够信息请立即 finish, 否则请读取其他文或调用其它工具!"
-            print(f"\n{msg}")
-            observations.append(msg)
-            continue
+        # 6-B2: 单文件重复读取拦截(解封多文件对比，但允许不同 chunk_index 翻页或 keyword 搜索)
+        if decision.action == "read_file" and not decision.keyword and decision.chunk_index == 1:
+            if ctx.is_already_read(decision.target_path):
+                msg = f"[系统干预]: 目标文件 '{decision.target_path}' 首页此前已经读取过了! 若需要查看后续内容请指定 chunk_index 翻页，或指定 keyword 检索匹配行；若已掌握足够信息请立即 finish!"
+                print(f"\n{msg}")
+                observations.append(msg)
+                continue
 
         # 7:调度本地真实工具,捕获环境观察结果
         obs = ""
