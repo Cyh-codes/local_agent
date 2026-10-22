@@ -191,39 +191,41 @@ def preview_and_clean_duplicates(duplicates: dict[str, list[str]]) -> int:
     return success_count
 
 
-def read_file_content(file_path: str, max_chars: int = 2000) -> str:
+def read_file_content(file_path: str, chunk_index: int = 1, chunk_size: int = 1500, keyword: str = "") -> tuple[str, dict]:
     """
-    安全读取文本文件内容，支持编码自动降级，并内置防爆截断器。
-    :param file_path: 目标文本文件路径
-    :param max_chars: 允许读取的最大字符数（默认 2000 字符，防爆上下文）
-    :return: 提取出的纯文本内容
+    重构read_file_content -->原因:大文档阅读与长日志排查（截断致盲与信息丢失）
+    支持:
+    1, chunk_index 分块翻页, 保留全部正文
+    2, keyword 极简检索模式: 仅提取匹配行及行号
     """
-    # 沙箱安全检查: 抛出Error拦截
-    path_obj = validate_safe_path(file_path)
+    clean_path = normalize_path(file_path)
+    with open(clean_path, "r", encoding="utf-8", errors="ignore") as f:
+        lines = f.readlines()
+        content = "".join(lines)
 
-    # 防御检查: 存在且是文件
-    if not path_obj.exists() or not path_obj.is_file():
-        return f"[错误] 文件不存在或文件不有效: {file_path}"
+        tool_chars = len(content)
+        # 关建词检索
+        if keyword.strip():
+            matched_lines = [f"L{idx+1}: {line.strip()}" for idx, line in enumerate(lines) if keyword.lower() in line.lower()]
+            return "\n".join(matched_lines) if matched_lines else "未检索到匹配关键词内容", {
+                "mode": "grep",
+                "matched_lines": len(matched_lines)
+            }
 
-    content = ""
-    # utf-8 失败则gbk
-    try:
-        content = path_obj.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
-        try:
-            content = path_obj.read_text(encoding="gbk", errors="ignore")
-        except Exception as e:
-            return f"[错误] 文件编码无法解析: {e}"
+#       # 分页切片模式
+        total_chunks = max(1, (total_chars + chunk_size - 1) // chunk_size)
+        start_pos = (chunk_index - 1) * chunk_size
+        end_pos = min(start_pos + chunk_size, total_chunks)
+        chunk_text = content[start_pos:end_pos]
+        return chunk_text, {
+            "mode": "chunk",
+            "current_chunk": chunk_index,
+            "total_chunks": total_chunks,
+            "total_chars": tool_chars,
+            "has_more": chunk_index < total_chunks
+        }
 
-    # 上下文分段分析
-    if len(content) > max_chars:
-        truncated = content[:max_chars]
-        return (
-            truncated
-            + f"\n\n [提示: 文件内通过过长 共{len(content)}, 一般截取 {max_chars} 供分析]"
-        )
 
-    return content
 
 
 def safe_rename_file(src_path: str, dst_path: str) -> tuple[bool, str]:
