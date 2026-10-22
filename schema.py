@@ -23,6 +23,8 @@ class ToolCallDecision(BaseModel):
         "clean_duplicates",
         "read_file",
         "rename_file",
+        "write_file",
+        "batch_rename",
         "undo",
         "sync_obsidian",
         "generate_git_report",
@@ -40,6 +42,23 @@ class ToolCallDecision(BaseModel):
         default="",
         description="当action为rename_file时的新目标文件路径; 其他动作留空 ''",
     )
+    file_content: str = Field(
+        default="",
+        description="当 action 为 write_file 时要写入的文件正文内容"
+    )
+    ename_mappings: list[dict] = Field(
+        default_factory=list,
+        description="当 action 为 batch_rename 时的映射列表 [{'src': '...', 'dst': '...'}]"
+    )
+    keyword: str = Field(
+        default="",
+        description="当 action 为 read_file 时可选的搜索关键词"
+    )
+    chunk_index: int = Field(
+        default=1,
+        description="当 action 为 read_file时读取的页码块序号"
+    )
+
     note_content: str = Field(
         default="",
         description="当action为sync_obsidian时,要同步的笔记正文 Markdown内容; 其他动作为空 ''",

@@ -5,7 +5,7 @@ from file_tools import (
     preview_and_clean_duplicates,
     read_file_content,
     safe_rename_file,
-    scan_directory,
+    scan_directory, write_file_content, batch_rename_files,
 )
 from harness import ActionLoopGuard, ExecutionContext, VerificationGate
 from obsidian_tools import sync_daily_til_to_vault
@@ -159,15 +159,9 @@ def run_agent(user_query: str):
                 obs = "重复文件清理流程已触发并由人工确认完毕"
 
             elif decision.action == "read_file":
-                content = read_file_content(decision.target_path)
-                # 防爆截断保护,防止单文件太长
-                safe_content = (
-                    (content[:300] + "\n...[省略]...\n" + content[-300:])
-                    if len(content) > 600
-                    else content
-                )
+                content = read_file_content(decision.target_path, chunk_index= decision.chunk_index, keyword = decision.keyword)
                 obs = (
-                    f"读取文件'{decision.target_path}' 成功, 内容如下: \n{safe_content}"
+                    f"读取文件'{decision.target_path}' 成功, 内容如下: \n{content}"
                 )
                 print(f"[环境反馈]: 成功读取文件({len(content)} 字符)")
 
@@ -192,6 +186,20 @@ def run_agent(user_query: str):
                 ok, msg = sync_daily_til_to_vault(content_to_sync)
                 if ok:
                     ctx.record_mutation("同步文件到Obsidian")
+                obs = msg
+                print(f"[环境反馈]: {msg}")
+
+            elif decision.action == "write_file":
+                ok, msg = write_file_content(decision.target_path, decision.file_content)
+                if ok:
+                    ctx.record_mutation(f"新建/写入文件: {decision.target_path}")
+                obs = msg
+                print(f"[环境反馈]: {msg}")
+
+            elif decision.action == "batch_rename":
+                ok, msg, count = batch_rename_files(decision.rename_mappings)
+                if ok:
+                    ctx.record_mutation(f"批量重命名 {count} 个文件")
                 obs = msg
                 print(f"[环境反馈]: {msg}")
 
