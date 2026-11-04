@@ -71,17 +71,17 @@
   - [x] **D14.4【第二阶段全面封板】**：更新 README 与 Git 提交，第二阶段正式收官 ✅
 
 ### 第三阶段：工业级三层解耦重构、防御性事务升级与 A/B 评测闭环 (11/04 ～ 11/08 攻坚进行中 🎯)
-- [ ] **D15 (今日下午核心攻坚 · 工业级六大模块重构与基线对比)**：
+- [ ] **D15 (今日核心攻坚 · 工业级六大模块重构与基线对比)**：
   - [x] **D15.0【分支与基线】**：创建并切换至 `refactor/industrial-upgrade` 新分支，保留 `main` 作为对照组基线 ✅
-  - [ ] **D15.1【异常控制流】**：实现 `exceptions.py`，构建 `InterruptAgentFlow`、`Submitted`、`LimitsExceeded`、`FormatError` 异常继承树
-  - [ ] **D15.2【模型协议层】**：实现 `model_client.py`，接入 Ollama 原生 `/v1/chat/completions` Function Calling，支持独立 Tool Schema 定义与调用解析，消除 7B 注意力溃散
-  - [ ] **D15.3【环境执行层】**：实现 `environment.py`，构建 `TOOL_REGISTRY` 动态分发表，注入 6000 字符 Head-Tail Guard（头尾硬截断守卫）与 `<warning>` 按行切片阅读引导
-  - [ ] **D15.4【事务管理升级】**：升级 `undo_manager.py`，引入 `batch_id` 批次号，实现 LIFO 栈逆向补偿与三道防御安检（目标存在校验、父目录自动重建、原路径同名碰撞拦截防二次覆写）
-  - [ ] **D15.5【调度中枢与自愈】**：编写 `agent.py`，百行极简主循环，捕获 `FormatError` 注入标准 Example Few-shot 模式匹配自愈机制与 3 次连续错误熔断，每步 `finally:` 自动落盘 `.traj.json`
-  - [ ] **D15.6【自动化基准打分】**：编写 `benchmark.py`，固化四大黄金测试用例（目录扫描、按行切片读取、批量重命名原子事务、异常格式自愈），自动化统计成功率与耗时
-  - [ ] **D15.7【A/B 评测对比分析】**：对比旧分支（`main`）与新分支（`refactor/industrial-upgrade`）在成功率、死循环率与上下文利用率上的表现，产出量化报告
+  - [x] **D15.1【异常控制流】**：实现 `exceptions.py`，构建 `InterruptAgentFlow`、`Submitted`、`LimitsExceeded`、`FormatError` 异常继承树 ✅
+  - [x] **D15.2【模型协议层】**：实现 `model_client.py`，接入 Ollama 原生 `/v1/chat/completions` Function Calling，支持独立 Tool Schema 定义与调用解析，消除 7B 注意力溃散 ✅
+  - [x] **D15.3【环境执行层】**：实现 `environment.py`，构建 `TOOL_REGISTRY` 动态分发表，注入 6000 字符 Head-Tail Guard（头尾硬截断守卫）与 `<warning>` 按行切片阅读引导 ✅
+  - [x] **D15.4【事务管理升级】**：升级 `undo_manager.py`，引入 `batch_id` 批次号，实现 LIFO 栈逆向补偿与三道防御安检（目标存在校验、父目录自动重建、原路径同名碰撞拦截防二次覆写） ✅
+  - [x] **D15.5【调度中枢与自愈】**：编写 `agent.py`，百行极简主循环，捕获 `FormatError` 注入标准 Example Few-shot 模式匹配自愈机制与 3 次连续错误熔断，每步 `finally:` 自动落盘 `.traj.json` ✅
+  - [x] **D15.6【自动化基准打分】**：编写 `benchmark.py`，固化三大黄金测试用例（目录扫描、按行切片读取、批量重命名原子事务），自动化统计成功率与耗时 ✅
+  - [ ] **D15.7【A/B 评测对比分析】**：今晚启动 Ollama 运行评测，对比旧分支（`main`）与新分支（`refactor/industrial-upgrade`）的成功率、死循环率与耗时表现
 - [ ] **D16【现代化交互与可视化呈现】**：
-  - [ ] 编写 `app.py`（Streamlit 现代化双栏工作台）：左侧常驻沙箱工作区状态与**一键 Undo 回滚按钮**，右侧思考过程折叠与流式对话
+  - [x] 编写 `app.py`（Streamlit 现代化双栏工作台）：左侧常驻沙箱工作区状态与**一键 Undo 回滚按钮**，右侧思考过程折叠与流式对话 ✅
   - [ ] 录制端侧 Agent 实弹运行与一键回滚 2 分钟演示视频/GIF
 - [ ] **D17【多模型分级协同与长文本切片深化】**：
   - [ ] 对接 3B 快脑意图路由与 DeepSeek-R1 CoT 深度反思链（基于 `MODEL_EVALUATION_REPORT.md`）
