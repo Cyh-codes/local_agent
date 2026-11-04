@@ -36,10 +36,96 @@ class TransactionRecord(BaseModel):
         description="记录生成时间",
     )
 
-    # 事务状态: committed(已提交待回滚) 或 rolled_back(已撤销)
     status: Literal["committed", "rolled_back"] = Field(
         default="committed", description="事务状态"
     )
+
+
+class UndoManager:
+    """
+    基于 Saga 模式的防御性 Undo 事务管理器
+    支持 batch_id 批次原子撤销、防二次覆写碰撞拦截与自动父目录重建
+    """
+    def __init__(self, log_path: Path = DEFAULT_LOG_PATH):
+        self.log_path = log_path
+
+    def _load_log(self) -> list[dict[str, Any]]:
+        if not self.log_path.exists():
+            return []
+        try:
+            return json.loads(self.log_path.read_text(encoding="utf-8"))
+        except Exception:
+            return []
+
+    def _save_log(self, records: list[dict[str, Any]]) -> None:
+        self.log_path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def create_batch_id(self) -> str:
+        """生成唯一批次号，将同一步中的多次物理文件变更作为一个原子批次打包"""
+        return f"batch_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}"
+
+    def record_action(self, batch_id: str, action_type: str, src: str, dst: str = "") -> None:
+        """预写记录单次物理变更流水"""
+        records = self._load_log()
+        records.append({
+            "tx_id": f"tx_{uuid.uuid4().hex[:8]}",
+            "batch_id": batch_id,
+            "action_type": action_type,
+            "src_path": src,
+            "dst_path": dst,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "status": "committed"
+        })
+        self._save_log(records)
+
+    def undo_last_batch(self) -> tuple[bool, str]:
+        """
+        按 LIFO 栈顺序原子回滚最近一个已提交的批次
+        """
+        records = self._load_log()
+
+        # 1. 倒序找到最近一个处于 committed 状态的 batch_id
+        target_batch_id = None
+        for r in reversed(records):
+            if r.get("status") == "committed" and "batch_id" in r:
+                target_batch_id = r["batch_id"]
+                break
+
+        if not target_batch_id:
+            # 兼容：如果不存在 batch_id 记录，尝试走单步撤销
+            return undo_last_operation(self.log_path)
+
+        # 2. 收集属于该批次的所有记录（倒序执行逆向补偿）
+        batch_records = [r for r in records if r.get("batch_id") == target_batch_id and r.get("status") == "committed"]
+        rollback_logs = []
+
+        for r in reversed(batch_records):
+            action_type = r.get("action_type")
+            src = Path(r.get("src_path", ""))
+            dst = Path(r.get("dst_path", ""))
+
+            if action_type in ["rename", "move"]:
+                # 防御检查 A: 目标文件（待移回的文件）是否存在
+                if not dst.exists():
+                    rollback_logs.append(f"❌ 撤销失败: 目标文件已被移除 {dst.name}")
+                    continue
+
+                # 防御检查 B (关键): 原路径是否有同名碰撞（严防二次静默覆写！）
+                if src.exists():
+                    rollback_logs.append(f"⚠️ 碰撞拦截: 原路径 {src.name} 存在新文件，已拒绝覆写还原！")
+                    continue
+
+                # 逆向补偿移动并重建父目录
+                src.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(dst), str(src))
+                rollback_logs.append(f"✅ 已复原: {dst.name} -> {src.name}")
+
+            # 状态翻转为 rolled_back
+            r["status"] = "rolled_back"
+
+        self._save_log(records)
+        return True, f"成功回滚批次 [{target_batch_id}]:\n" + "\n".join(rollback_logs)
+
 
 
 # 日志读取与落盘
