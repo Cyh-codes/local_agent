@@ -69,3 +69,4 @@ if user_input:
 
         st.markdown(result)
         st.session_state.chat_history.append(("assistant", result))
+
