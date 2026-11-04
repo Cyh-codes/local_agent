@@ -16,6 +16,7 @@
 | **10/16** | **手敲攻克 D12：沙箱目录限制 + 危险指令拦截加固 (安全红线 · 防越界与敏感保护)** | `sandbox.py`, `file_tools.py`, `agent_loop.py` | ✅ 已完成 |
 | **10/18** | **手敲攻克 D13：Obsidian 本地笔记 Vault 自动写入与关联 (受信沙箱 + 智能追加)** | `obsidian_tools.py`, `schema.py`, `agent_loop.py` | ✅ 已完成 |
 | **10/20** | **攻坚 D14：GA+PI 混合外骨骼剪裁重构 + 第二阶段端到端状态机全量验收封板** | `harness.py`, `agent_loop.py`, `schema.py` | ✅ 已完成 |
+| **11/04** | **突围 D15：开辟 `refactor/industrial-upgrade` 分支，启动工业级三层解耦重构与 A/B 实测对比闭环** | `exceptions.py`, `model_client.py`, `environment.py`, `agent.py`, `benchmark.py` | 🚀 今日进行中 (下午攻坚) |
 
 ---
 
@@ -31,7 +32,7 @@
 - [x] **D6**：多格式文档读取 + 两阶段工具增强总结循环 (`read_file_content`)
 - [x] **D7**：第一阶段收官：跑通端到端文件分类与安全查重清理闭环
 
-### 第二阶段：核心 ReAct 状态循环与安全执行引擎 (10/09 ～ 10/22 攻坚进行中 🎯)
+### 第二阶段：核心 ReAct 状态循环与安全执行引擎 (10/09 ～ 10/22 已全量收官 ✅)
 - [x] **D8**：Git 提交记录与代码变更统计 (`git log --numstat`，生成 `git_daily_evidence.json`)
 - [x] **D9**：**原生多步 ReAct 自主状态循环**（`for step in range(1, max_steps + 1)`，工具观察 Observation 喂回记忆，防爆截断，换装 `qwen2.5-coder:7b`）✅
   - [x] **D9.1【小模型护栏补丁 · 破除死循环】**：
@@ -69,15 +70,26 @@
     - [x] 用例 4（全链路复合）：Git 日报提取 + Obsidian 自动无损同步 ✅
   - [x] **D14.4【第二阶段全面封板】**：更新 README 与 Git 提交，第二阶段正式收官 ✅
 
-### 第三阶段：工作流固化与基准评测 (10/23 ～ 11/05)
-- [ ] **D15**：轻量网页资讯/长文档抓取工作流
-- [ ] **D16**：长文本摘要提炼与归档
-- [ ] **D17**：构建 10 个典型评测用例与自动化回归测试 (Benchmark 数据沉淀)
-- [ ] **D18**：Rich CLI 彩色终端交互美化
-- [ ] **D19**：完善架构设计文档与 README 视频演示录制
-- [ ] **D20**：核心功能封板 (`v1.0.0`)
+### 第三阶段：工业级三层解耦重构、防御性事务升级与 A/B 评测闭环 (11/04 ～ 11/08 攻坚进行中 🎯)
+- [ ] **D15 (今日下午核心攻坚 · 工业级六大模块重构与基线对比)**：
+  - [x] **D15.0【分支与基线】**：创建并切换至 `refactor/industrial-upgrade` 新分支，保留 `main` 作为对照组基线 ✅
+  - [ ] **D15.1【异常控制流】**：实现 `exceptions.py`，构建 `InterruptAgentFlow`、`Submitted`、`LimitsExceeded`、`FormatError` 异常继承树
+  - [ ] **D15.2【模型协议层】**：实现 `model_client.py`，接入 Ollama 原生 `/v1/chat/completions` Function Calling，支持独立 Tool Schema 定义与调用解析，消除 7B 注意力溃散
+  - [ ] **D15.3【环境执行层】**：实现 `environment.py`，构建 `TOOL_REGISTRY` 动态分发表，注入 6000 字符 Head-Tail Guard（头尾硬截断守卫）与 `<warning>` 按行切片阅读引导
+  - [ ] **D15.4【事务管理升级】**：升级 `undo_manager.py`，引入 `batch_id` 批次号，实现 LIFO 栈逆向补偿与三道防御安检（目标存在校验、父目录自动重建、原路径同名碰撞拦截防二次覆写）
+  - [ ] **D15.5【调度中枢与自愈】**：编写 `agent.py`，百行极简主循环，捕获 `FormatError` 注入标准 Example Few-shot 模式匹配自愈机制与 3 次连续错误熔断，每步 `finally:` 自动落盘 `.traj.json`
+  - [ ] **D15.6【自动化基准打分】**：编写 `benchmark.py`，固化四大黄金测试用例（目录扫描、按行切片读取、批量重命名原子事务、异常格式自愈），自动化统计成功率与耗时
+  - [ ] **D15.7【A/B 评测对比分析】**：对比旧分支（`main`）与新分支（`refactor/industrial-upgrade`）在成功率、死循环率与上下文利用率上的表现，产出量化报告
+- [ ] **D16【现代化交互与可视化呈现】**：
+  - [ ] 编写 `app.py`（Streamlit 现代化双栏工作台）：左侧常驻沙箱工作区状态与**一键 Undo 回滚按钮**，右侧思考过程折叠与流式对话
+  - [ ] 录制端侧 Agent 实弹运行与一键回滚 2 分钟演示视频/GIF
+- [ ] **D17【多模型分级协同与长文本切片深化】**：
+  - [ ] 对接 3B 快脑意图路由与 DeepSeek-R1 CoT 深度反思链（基于 `MODEL_EVALUATION_REPORT.md`）
+- [ ] **D18【项目封板与全景文档】**：
+  - [ ] 整理架构图、更新 README.md 与技术文档，合并/归档分支，发布 `v1.0.0`
 
-### 第四阶段：求职交付、简历打磨与南昌投递 (11/06 ～ 11/20 决胜实习 Offer)
-- [ ] **D21-D23**：提炼 Agent 简历核心亮点（ReAct 循环、Undo 事务、Pydantic 安检）
-- [ ] **D24-D26**：协同过渡项目二（TaskFlow 看板 API），完成单页简历终稿
-- [ ] **D27-D30**：南昌本地日常实习全渠道海投（Boss/实习僧），开展模拟面试对练
+### 第四阶段：求职交付、简历打磨与南昌投递 (11/09 ～ 11/20 决胜实习 Offer)
+- [ ] **D19-D21**：提炼 Agent 简历王牌考点（三层解耦、原生 Tool Calling、Head-Tail Guard、`batch_id` 事务原子回滚、Benchmark 自动化评测）
+- [ ] **D22-D24**：结合过渡练手项目（TaskFlow 敏捷看板 API），打磨单页简历终稿
+- [ ] **D25-D30**：南昌本地日常实习与远程实习全渠道海投（Boss/实习僧），围绕 132 场实战高频考点开展模拟面试对练
+
