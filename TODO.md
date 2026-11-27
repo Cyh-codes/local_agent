@@ -69,15 +69,19 @@
     - [x] 用例 4（全链路复合）：Git 日报提取 + Obsidian 自动无损同步 ✅
   - [x] **D14.4【第二阶段全面封板】**：更新 README 与 Git 提交，第二阶段正式收官 ✅
 
-### 第三阶段：工作流固化与基准评测 (10/23 ～ 11/05)
-- [ ] **D15**：轻量网页资讯/长文档抓取工作流
-- [ ] **D16**：长文本摘要提炼与归档
-- [ ] **D17**：构建 10 个典型评测用例与自动化回归测试 (Benchmark 数据沉淀)
-- [ ] **D18**：Rich CLI 彩色终端交互美化
-- [ ] **D19**：完善架构设计文档与 README 视频演示录制
-- [ ] **D20**：核心功能封板 (`v1.0.0`)
+### 第三阶段：收口与 A/B 架构对照（轻量化推进，不追完美主义）
+> **当前节奏原则**：`main` 分支已通过 28/28 实弹压测，作为稳定基线保留；`refactor/industrial-upgrade` 作为三层解耦 + 原生 Function Calling 实验分支，**暂不强行合并**，按最小步骤逐个补齐配套后再与 `main` 跑 A/B 对比。
 
-### 第四阶段：求职交付、简历打磨与南昌投递 (11/06 ～ 11/20 决胜实习 Offer)
-- [ ] **D21-D23**：提炼 Agent 简历核心亮点（ReAct 循环、Undo 事务、Pydantic 安检）
-- [ ] **D24-D26**：协同过渡项目二（TaskFlow 看板 API），完成单页简历终稿
-- [ ] **D27-D30**：南昌本地日常实习全渠道海投（Boss/实习僧），开展模拟面试对练
+- [x] **README 对齐真实进度**：同步 `main` 已实现的 ReAct / 沙箱 / Undo / 事实门禁 / 28项压测结果（完成于 11/27）
+- [ ] **补齐 `refactor/industrial-upgrade` 核心配套（使其体验追平并超越 `main`）**：
+  - [ ] **缺口 1（安全底线）**：在 `environment.py` 接入 `sandbox.py` 的 `validate_safe_path()`，补回路径穿越与敏感文件红线拦截
+  - [ ] **缺口 2（防环与事实门禁）**：在 `agent.py` 接入 `harness.py` 的 `ActionLoopGuard` 与 `VerificationGate`
+  - [ ] **缺口 3（工具对等）**：在 `environment.py` 的 `TOOL_REGISTRY` 补齐常用高频工具（`find_duplicates` / `write_file` / `undo` / `generate_git_report`），并修复 `BENCHMARK_REPORT.md` 指出的 `shutil.move` 跨盘符问题
+  - [ ] **缺口 4（自动化回归）**：补一组不依赖 Ollama 的 Mock 单元测试（快速验证沙箱 / Undo / 门禁 / 调度），再用真机 Ollama 跑完 `main` vs `refactor` 的 A/B 对比数据
+
+### 第四阶段：简历落地与春招实习准备（目标明年 2～4 月春招窗口）
+- [ ] **提炼 `LocalDesk Agent` 简历段落**（突出：原生架构、安全沙箱、Undo 事务、事实门禁、28 项压测 + A/B 对比）
+- [ ] **补齐 2 号经典后端底座项目**（如 FastAPI + MySQL + JWT 轻量看板 API，形成“AI Agent + 工程后端”双项目组合）
+- [ ] **算法高频题 + 真实 JD 试投反馈**（用真实面试反馈替代刷焦虑帖）
+
+> 🧊 **v2.0 冻结池（实习上岸前暂不展开，防止范围失控）**：3B/R1 多模型分级路由、Playwright 网页抓取、MCP Server 封装、分层长记忆、全量 RAG。
