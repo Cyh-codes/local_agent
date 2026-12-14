@@ -54,3 +54,17 @@ logs/
 *.log
 .undo_log.json
 .*undo_log*.json
+
+# ==========================
+# 5. 个人学习笔记、开发计划与运行生成目录
+# ==========================
+TODO.md
+plan.md
+study.md
+借鉴大佬.md
+改进.md
+LocalDesk_Agent.md
+reports/
+obsidian_vault/
+*.traj.json
+

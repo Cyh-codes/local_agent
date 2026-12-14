@@ -1,7 +1,6 @@
 # LocalDesk Agent —— Ollama 本地模型极限压测与多模型分级协同指南
 
-> 依据本地 RTX 4060 (8GB VRAM) 实测数据生成。  
-> 完整评测报告与基准数据见：`D:/Temp/ollama/01_核心研报与蓝图/02_Ollama端侧大模型极限压力评测实战指南.md` 与 `D:/Temp/ollama/03_原始评测数据集/ollama_harness_comparison_results.json`。
+> 依据本地 RTX 4060 (8GB VRAM) 实测基准数据整理。
 
 ## 🎯 核心结论与选型一览
 
@@ -19,7 +18,7 @@
 
 ## 🚀 推荐即插即用代码接入示例
 
-在 `D:\dev\local_agent` 中新建或引入多模型调度支持：
+在项目根目录中新建或引入多模型调度支持：
 
 ```python
 # test_tiered.py

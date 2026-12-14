@@ -4,6 +4,7 @@ LocalDesk Agent - Obsidian 知识库生态桥接器 (D13 核心组件)
 """
 
 from datetime import datetime
+import os
 from pathlib import Path
 
 from sandbox import (
@@ -11,8 +12,11 @@ from sandbox import (
     SensitivePathError,
 )
 
-# 知识库基准根目录与受到保护系统黑名单
-OBSIDIAN_VAULT_ROOT = Path(r"D:\Onedrive\Obsidian_Vault").resolve()
+# 知识库基准根目录（优先读取环境变量 OBSIDIAN_VAULT_ROOT，未设置时默认当前工作目录下 ./obsidian_vault）
+_DEFAULT_VAULT_ROOT = (Path.cwd() / "obsidian_vault").resolve()
+OBSIDIAN_VAULT_ROOT = Path(
+    os.getenv("OBSIDIAN_VAULT_ROOT", str(_DEFAULT_VAULT_ROOT)).strip() or str(_DEFAULT_VAULT_ROOT)
+).expanduser().resolve()
 PROTECTED_VAULT_DIRS = {".obsidian", ".trash", ".git"}
 
 

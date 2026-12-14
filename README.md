@@ -68,7 +68,7 @@
 ## 四、分支架构说明（A/B 演进对照）
 
 - **`main`（当前默认 · 稳定基线分支）**：功能最完整、28/28 压测通过的稳定版本，采用单文本 JSON 契约 + 完整安全外骨骼。
-- **`refactor/industrial-upgrade`（架构实验对照分支）**：参考 `mini-swe-agent` 探索三层解耦（`agent.py` / `model_client.py` / `environment.py`）、Ollama 原生 `/v1/chat/completions` Function Calling、`batch_id` 批次原子回滚与 Streamlit 面板（`app.py`）。当前处于配套补齐阶段，待补齐沙箱与外骨骼接线后用于与 `main` 进行 A/B 效果对比（详见 [`TODO.md`](./TODO.md)）。
+- **`refactor/industrial-upgrade`（架构实验对照分支）**：参考 `mini-swe-agent` 探索三层解耦（`agent.py` / `model_client.py` / `environment.py`）、Ollama 原生 `/v1/chat/completions` Function Calling、`batch_id` 批次原子回滚与 Streamlit 演示面板（`app.py`）。当前处于配套补齐阶段，待补齐沙箱与外骨骼接线后用于与 `main` 进行 A/B 效果对比。
 
 ---
 
@@ -86,9 +86,9 @@ local_agent/
 ├── report_generator.py    # 基于 Git 证据链的 Markdown 技术日报生成器
 ├── obsidian_tools.py      # Obsidian Vault 受信挂载沙箱、Frontmatter 注入与无损追加
 ├── test_llm.py            # 本地 Ollama HTTP 通信封装 (qwen2.5-coder:7b, num_ctx=8192)
-├── BENCHMARK_REPORT.md    # 28 项实弹压测报告与已知瓶颈剖析
-├── TODO.md                # 开发进度与后续演进清单
-└── requirements.txt       # 核心依赖 (requests / pydantic / send2trash)
+├── BENCHMARK_REPORT.md        # 28 项实弹压测报告与已知瓶颈剖析
+├── MODEL_EVALUATION_REPORT.md # 端侧多模型（3B / 7B / 14B / R1）实测选型与协同指南
+└── requirements.txt           # 核心依赖 (requests / pydantic / send2trash)
 ```
 
 ---
@@ -113,7 +113,17 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 3. 启动交互
+### 3. 可选环境变量配置（Obsidian 同步目录）
+如需启用 `sync_obsidian` 同步至本机 Obsidian 知识库，请通过环境变量指定 Vault 根目录（未设置时默认使用当前工作目录下的 `./obsidian_vault`）：
+```bash
+# Windows PowerShell
+$env:OBSIDIAN_VAULT_ROOT="D:\Path\To\Your\Obsidian_Vault"
+
+# Linux / macOS
+export OBSIDIAN_VAULT_ROOT="$HOME/Documents/Obsidian_Vault"
+```
+
+### 4. 启动交互
 ```bash
 # 1) 验证 Ollama 连通性
 python test_llm.py
@@ -126,7 +136,7 @@ python agent_loop.py
 ```text
 请输入你的指令 > 看一下当前目录下有哪些 .md 文件
 请输入你的指令 > 帮我扫描并查重当前目录
-请输入你的指令 > 对比 plan.md 和 TODO.md 的核心差异
+请输入你的指令 > 对比 README.md 和 BENCHMARK_REPORT.md 的核心差异
 请输入你的指令 > 撤销上一次文件操作
 ```
 
