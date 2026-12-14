@@ -84,6 +84,6 @@ if __name__ == "__main__":
     print("第三次执行", guard.check("read_file", "is_exist.txt"))
 
     ctx = ExecutionContext()
-    print("第一次读plan.md", ctx.is_already_read("plan.md"))
-    print("重复读plan.md", ctx.is_already_read("plan.md"))
-    print("读另外的TODO.md", ctx.is_already_read("TODO.md"))
+    print("第一次读 README.md", ctx.is_already_read("README.md"))
+    print("重复读 README.md", ctx.is_already_read("README.md"))
+    print("读另外的 BENCHMARK_REPORT.md", ctx.is_already_read("BENCHMARK_REPORT.md"))
