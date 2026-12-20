@@ -640,3 +640,42 @@ def test_18_token_usage_and_ttft_observability_in_trajectory(tmp_path: Path):
     assert m["avg_ttft_ms"] >= 0.0
 
 
+def test_19_content_json_fallback_and_plain_text_still_rejected():
+    """验证 Ollama qwen2.5-coder:7b 将 tool_call 写入 content JSON 时的白名单兼容解析，同时保持纯文本/未知工具严格拦截。"""
+    import pytest
+    from exceptions import FormatError
+
+    # 1. 合法白名单工具 JSON（裸文本）
+    model = LocalModel(
+        mock_handler=lambda _m, _t: {
+            "role": "assistant",
+            "content": '{"name": "scan_directory", "arguments": {"target_path": ".", "filter_ext": ".md"}}',
+        }
+    )
+    msg = model.query([{"role": "user", "content": "scan"}])
+    assert msg["tool_calls"][0]["function"]["name"] == "scan_directory"
+    assert json.loads(msg["tool_calls"][0]["function"]["arguments"]) == {"target_path": ".", "filter_ext": ".md"}
+    assert model.last_call_telemetry["fc_fallback"] == "content_json"
+
+    # 2. Markdown 代码块包裹的合法工具 JSON
+    fenced_model = LocalModel(
+        mock_handler=lambda _m, _t: {
+            "role": "assistant",
+            "content": '```json\n{"name": "finish", "arguments": {"final_answer": "done"}}\n```',
+        }
+    )
+    fenced_msg = fenced_model.query([{"role": "user", "content": "done"}])
+    assert fenced_msg["tool_calls"][0]["function"]["name"] == "finish"
+
+    # 3. 未知工具名与纯文本闲聊仍必须触发 FormatError
+    for bad_content in (
+        "好的，我马上帮你处理！",
+        '{"name": "delete_everything", "arguments": {}}',
+        '{"name": "scan_directory", "arguments": ["bad_list"]}',
+    ):
+        bad_model = LocalModel(mock_handler=lambda _m, _t, c=bad_content: {"role": "assistant", "content": c})
+        with pytest.raises(FormatError):
+            bad_model.query([{"role": "user", "content": "bad"}])
+
+
+

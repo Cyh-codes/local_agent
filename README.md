@@ -4,10 +4,9 @@
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![Model](https://img.shields.io/badge/Local%20LLM-Qwen2.5--Coder--7B-green)
-![Tests](https://img.shields.io/badge/pytest-18%2F18%20PASS-brightgreen)
+![Tests](https://img.shields.io/badge/pytest-19%2F19%20PASS-brightgreen)
 ![MCP](https://img.shields.io/badge/Protocol-MCP%202024--11--05-purple)
-![Branch](https://img.shields.io/badge/Branch-refactor%2Findustrial--upgrade-blueviolet)
-![CI](https://github.com/Cyh-codes/local_agent/actions/workflows/ci.yml/badge.svg?branch=refactor%2Findustrial-upgrade)
+![CI](https://github.com/Cyh-codes/local_agent/actions/workflows/ci.yml/badge.svg?branch=main)
 ![License](https://img.shields.io/badge/License-MIT-black)
 
 ---
@@ -37,16 +36,16 @@
 ## 三、最新验证与 A/B 评测摘要
 
 完整测试与对照详情见：
-- [`AB_EVAL_REPORT.md`](./AB_EVAL_REPORT.md) —— `refactor/industrial-upgrade` 最新 15 项 `pytest` 与 `main` vs `refactor` A/B 对照报告
+- [`AB_EVAL_REPORT.md`](./AB_EVAL_REPORT.md) —— 最新 19 项 `pytest`、确定性及 RTX 4060 真机 A/B 对照报告
 - [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md) —— `main` 分支 28/28 RTX 4060 实弹压测基线报告
 - [`MODEL_EVALUATION_REPORT.md`](./MODEL_EVALUATION_REPORT.md) —— RTX 4060 端侧多模型（3B / 7B / 14B / R1）实测选型指南
 
 | 验证套件 | 结果 | 关键实测结论 |
 | :--- | :---: | :--- |
-| **`pytest` 自动化回归** (`tests/test_industrial_upgrade.py`) | **18 / 18 PASS** | 契约拦截、全工具沙箱、Vault 挂载、流式 SHA-256、解耦 `input()`、跨盘符 `shutil.move`、2PC + 批次 Undo 三道安检、`ActionLoopGuard`、`VerificationGate`、Head-Tail 截断、重试/流式、Streamlit `AppTest`、**标准 MCP Server 握手与沙箱拦截**、**Token/TTFT 轨迹埋点**全绿 |
+| **`pytest` 自动化回归** (`tests/test_industrial_upgrade.py`) | **19 / 19 PASS** | 契约拦截、Ollama `content` JSON 兼容、全工具沙箱、Vault 挂载、流式 SHA-256、解耦 `input()`、跨盘符 `shutil.move`、2PC + 批次 Undo 三道安检、外骨骼门禁、Head-Tail 截断、重试/流式、Streamlit `AppTest`、**标准 MCP Server**、**Token/TTFT 埋点**全绿 |
 | **离线基准回归** (`benchmark.py --mock`) | **5 / 5 PASS** | 100% 完成率，平均 2.2 轮 |
 | **确定性 A/B 对照** (`ab_eval.py --mode deterministic`) | **`main` 4/6 (66.7%) → `refactor` 6/6 (100.0%)** | `refactor` 彻底解决大日志丢尾（Head-Tail 6000）、批量改名单次原子撤销（`batch_id`）及 `.traj.json` 轨迹覆盖率 `0% -> 100%` |
-| **RTX 4060 Ollama 真机 A/B** (`ab_eval.py --mode ollama`) | **待本地 RTX 4060 运行回填** | 当前云端 ARM64 无本地 GPU，严格标“未测”，拉取分支后执行一行命令即可实跑 |
+| **RTX 4060 Ollama 真机 A/B** (`qwen2.5-coder:7b`) | **4/6 (66.7%) · 耗时 8.52s（快 22.6%）** | 实测抓包修复 Ollama 将 `tool_call` 写入 `message.content` 的兼容性 Bug（`0/6 → 4/6`）；`T6` 批次原子回滚反超 `main`，轨迹覆盖率 `0% → 100%` |
 
 ---
 
@@ -70,7 +69,7 @@ local_agent/
 ├── ab_eval.py                # main vs refactor/industrial-upgrade 一键 A/B 对照评测器
 ├── .github/workflows/ci.yml  # GitHub Actions CI（pytest + benchmark + 确定性 A/B 回归）
 ├── tests/
-│   └── test_industrial_upgrade.py  # 18 项全量回归测试套件
+│   └── test_industrial_upgrade.py  # 19 项全量回归测试套件
 ├── agent_loop.py / schema.py / test_llm.py / report_generator.py  # main 基线兼容模块（供 A/B 对照）
 ├── AB_EVAL_REPORT.md         # A/B 对照实测报告
 ├── BENCHMARK_REPORT.md       # main 分支 28 项实弹压测报告

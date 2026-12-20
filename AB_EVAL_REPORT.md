@@ -5,7 +5,7 @@
 > - **A 组（基线）**：`main`（单文本 JSON Prompt ReAct：`agent_loop.py` + `schema.py`，单条事务 Undo）
 > - **B 组（升级版）**：`refactor/industrial-upgrade`（三层解耦 `agent.py` / `model_client.py` / `environment.py` + 原生 Function Calling + Head-Tail 6000 字符截断 + 全量沙箱 & 外骨骼接线 + `batch_id` 批次原子 Undo + `.traj.json` 轨迹落盘）
 >
-> **真实性声明**：本文档严格记录当前运行环境（Ubuntu 22.04 ARM64 / `Python 3.12.16`）的真实脚本输出；端侧 RTX 4060 + 本地 Ollama (`qwen2.5-coder:7b` / `qwen2.5:3b`) 真机 A/B 指标因当前云端环境无本地 GPU 与 Ollama，**如实标注为“未测”**，并附带一键实跑复现命令，绝不编造任何数字。历史 RTX 4060 多模型单测数据继续完整保留于 [`MODEL_EVALUATION_REPORT.md`](./MODEL_EVALUATION_REPORT.md) 与 [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md)。
+> **真实性声明**：本文档严格记录真实脚本输出——离线确定性对照跑在 Ubuntu 22.04 ARM64（`Python 3.12.16`），端侧真机 `qwen2.5-coder:7b` A/B 对照实跑于 **Windows RTX 4060 Laptop 8GB + Ollama `0.40.10`**（`Python 3.12.6`）；尚未实跑的模型项（如 `qwen2.5:3b`）继续如实标为“未测”，绝不编造任何数字。历史 RTX 4060 多模型单测数据完整保留于 [`MODEL_EVALUATION_REPORT.md`](./MODEL_EVALUATION_REPORT.md) 与 [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md)。
 
 ---
 
@@ -18,7 +18,7 @@
 .venv/bin/pytest -v
 ```
 
-覆盖维度与实测结果（**18 / 18 PASS**）：
+覆盖维度与实测结果（**19 / 19 PASS**，Windows `Python 3.12.6` 实测 `1.00s`）：
 - **Pydantic / Function Calling 契约拦截**：`test_01` ~ `test_03`（3/3 PASS）—— 拦截破坏性幻觉指令、空 `tool_calls`、非法 JSON 参数与未注册工具；
 - **纵深物理沙箱 & Obsidian 挂载沙箱**：`test_04` ~ `test_05`（2/2 PASS）—— 全量工具阻断 `../../` 路径穿越、`.git`/`.env`/`.undo_log.json`/`.localdesk_backup` 及 `.ps1`/`.bat`/`.sh`；`OBSIDIAN_VAULT_ROOT` 动态读取且阻断 `.obsidian` 篡改；
 - **8KB 流式 SHA-256 查重 & 解耦 `input()` 清理**：`test_06`（1/1 PASS）—— 严禁触发 `builtins.input()`，验证 `dry_run=True` 预览与 `confirm_callback` 拒绝/批准双路径；
@@ -26,7 +26,8 @@
 - **`batch_id` 批次原子 Undo + 2PC 预检 + 三道安检 + Streamlit 联动**：`test_08`、`test_09`、`test_14`、`test_15`（4/4 PASS）—— 验证冲突预检 0 变更、原路径碰撞拦截不覆写、新建删除与覆盖快照还原、以及 CLI/Streamlit 共享账本与面板按钮实测；
 - **外骨骼护栏 (`ActionLoopGuard` / `VerificationGate`) & Head-Tail 截断 & `.traj.json`**：`test_10` ~ `test_12`（3/3 PASS）—— 拦死循环但不误杀同文件翻页、拦空口谎报完成直到真实落盘、14,000+ 字符日志首尾折叠保护、FormatError 自愈；
 - **`model_client.py` 超时重试与流式 `tool_calls` 重组**：`test_13`（1/1 PASS）—— 瞬态超时自动退避重试，SSE 流式分片 `content` + `tool_calls` 无损重组；
-- **标准 MCP Server (`mcp_server.py`) 与 Token/TTFT 可观测性**：`test_16` ~ `test_18`（3/3 PASS）—— 验证 JSON-RPC 2.0 `initialize`/`tools/list`/`tools/call` 全量继承物理沙箱、stdio 传输与 `-32601` 错误码、以及 `prompt_tokens`/`completion_tokens`/`avg_ttft_ms` 落盘 `.traj.json`。
+- **标准 MCP Server (`mcp_server.py`) 与 Token/TTFT 可观测性**：`test_16` ~ `test_18`（3/3 PASS）—— 验证 JSON-RPC 2.0 `initialize`/`tools/list`/`tools/call` 全量继承物理沙箱、stdio 传输与 `-32601` 错误码、以及 `prompt_tokens`/`completion_tokens`/`avg_ttft_ms` 落盘 `.traj.json`；
+- **Ollama `content` JSON 工具调用兼容与严格拦截**：`test_19`（1/1 PASS）—— 兼容 `qwen2.5-coder:7b` 将工具调用写入 `message.content`（裸 JSON 与代码块）并记录 `fc_fallback="content_json"`，同时验证普通闲聊、未知工具名及非法参数仍严格触发 `FormatError`。
 
 ### 2. 离线端到端基准套件 (`benchmark.py --mock`)
 
@@ -64,17 +65,19 @@
 
 ---
 
-### 2. 本地 RTX 4060 + Ollama 真机实弹 A/B 对照（待本机回填）
+### 2. 本地 RTX 4060 + Ollama 真机实弹 A/B 对照（2026-12-20 实测完成）
 
-> 以下真机端侧推理指标需在配有 RTX 4060 8GB 与本地 Ollama 的 Windows 主机运行；当前云端 ARM64 工作区无本地 GPU/Ollama，**严格标为“未测”，绝不编造**。
+> **运行环境**：Windows · `NVIDIA GeForce RTX 4060 Laptop GPU (8188 MiB)` · `Ollama 0.40.10` · `Python 3.12.6`  
+> **真实排查发现（关键兼容性修复）**：首次真机实跑（修复前 `82f1352`）时，A 组 `main` 为 `4/6 (66.7%)`，但 B 组 `refactor` 意外跌至 **`0/6 (0.0%)`（`0/18` 合法）**。直接抓包定位到 `qwen2.5-coder:7b` 在 Ollama `/v1/chat/completions` 接口下未把调用放入 `message.tool_calls`，而是以 JSON 字符串写进 `message.content`；在 `model_client.py` 增加严格白名单 `_extract_content_tool_call_fallback()`（并记录 `fc_fallback="content_json"` 遥测标记）后，B 组立即从 `0/6` 恢复至 **`4/6 (66.7%)`**，平均单题耗时比 `main` **快 22.6%**。
 
-| 模型与对照项 | A 组：`main` (`agent_loop.py`) | B 组：`refactor/industrial-upgrade` (`agent.py`) |
-| :--- | :---: | :---: |
-| **`qwen2.5-coder:7b` 工具调用合法率** | 未测 | 未测 |
-| **`qwen2.5-coder:7b` 任务完成率** | 未测 | 未测 |
-| **`qwen2.5-coder:7b` 平均轮数 / 平均耗时** | 未测 | 未测 |
-| **`qwen2.5-coder:7b` 异常恢复能力** | 未测 | 未测 |
-| **`qwen2.5:3b` 轻模型对照** | 未测 | 未测 |
+| 模型与对照项 | A 组：`main` (`agent_loop.py`) | B 组：`refactor` 修复前 (`82f1352`) | B 组：`refactor` 修复后 |
+| :--- | :---: | :---: | :---: |
+| **`qwen2.5-coder:7b` 任务完成率** | **4 / 6 (66.7%)** | 0 / 6 (0.0%) | **4 / 6 (66.7%)** |
+| **`qwen2.5-coder:7b` 工具调用合法率** | `14 / 14` (**100.0%**) | `0 / 18` (0.0%) | `13 / 15` (**86.7%**) |
+| **`qwen2.5-coder:7b` 平均轮数 / 平均耗时** | `2.33 轮` / `11.02 s` | `3.00 轮` / `9.58 s` | `2.50 轮` / **`8.52 s`（-22.6%）** |
+| **`qwen2.5-coder:7b` `.traj.json` 轨迹覆盖** | `0.0%` (0/6) | `100.0%` (6/6) | **`100.0%` (6/6)** |
+| **`qwen2.5-coder:7b` 逐题明细差异** | ❌ `T2`（首页截断丢尾）<br>❌ `T6`（单次 Undo 残留脏改名） | ❌ 6/6 全因 `content` JSON 格式被误拦 | ✅ `T1`/`T4`/`T5`/`T6`（**`T6` 批次原子回滚反超 `main`**）<br>❌ `T2`（7B 未单次拉全 600+ 行触发折叠）<br>❌ `T3`（合法 2/2 但回复措辞未命中关键词） |
+| **`qwen2.5:3b` 轻模型对照** | 未测 | — | 未测 |
 
 #### 本地 RTX 4060 一键复测与回填命令
 

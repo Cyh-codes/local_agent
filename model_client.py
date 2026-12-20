@@ -305,14 +305,64 @@ class LocalModel:
             message["tool_calls"] = [tool_call_buckets[i] for i in sorted(tool_call_buckets)]
         return message, ttft_ms, usage
 
+    def _extract_content_tool_call_fallback(self, message: dict[str, Any]) -> dict[str, Any] | None:
+        """兼容部分端侧 Ollama 模型（如 qwen2.5-coder:7b）将 tool_call JSON 写入 message.content 的现象。
+        仅接受结构严格的 {"name": <工具名>, "arguments": <dict|json str>} 对象；普通闲聊仍返回 None 触发 FormatError。
+        """
+        raw = (message.get("content") or "").strip()
+        if not raw:
+            return None
+        candidate = raw
+        if candidate.startswith("```"):
+            lines = candidate.splitlines()
+            if len(lines) >= 3 and lines[-1].strip() == "```":
+                candidate = "\n".join(lines[1:-1]).strip()
+        if not (candidate.startswith("{") and candidate.endswith("}")):
+            return None
+        try:
+            obj = json.loads(candidate)
+        except ValueError:
+            return None
+        if not isinstance(obj, dict):
+            return None
+        name = obj.get("name")
+        if not isinstance(name, str) or not name.strip():
+            return None
+        known_tools = {t["function"]["name"] for t in LOCAL_DESK_TOOLS}
+        if name.strip() not in known_tools:
+            return None
+        raw_args = obj.get("arguments", obj.get("parameters", {}))
+        if isinstance(raw_args, str):
+            try:
+                raw_args = json.loads(raw_args) if raw_args.strip() else {}
+            except ValueError:
+                return None
+        if not isinstance(raw_args, dict):
+            return None
+        return {
+            "id": "call_content_fallback_0",
+            "type": "function",
+            "function": {
+                "name": name.strip(),
+                "arguments": json.dumps(raw_args, ensure_ascii=False),
+            },
+        }
+
     def _validate_tool_calls(self, message: dict[str, Any]) -> dict[str, Any]:
         """强契约安检：确保返回至少一个 tool_call 且每个 function.arguments 为合法 JSON 对象。"""
         tool_calls = message.get("tool_calls") or []
         if not tool_calls:
-            raise FormatError(
-                message="你的上一条回复没有调用任何工具！请严格通过 tool_calls 触发具体工具；若任务已完成请调用 finish 工具。",
-                extra={"raw_content": message.get("content", "")},
-            )
+            fallback_tc = self._extract_content_tool_call_fallback(message)
+            if fallback_tc is not None:
+                message = dict(message)
+                message["tool_calls"] = [fallback_tc]
+                tool_calls = message["tool_calls"]
+                self.last_call_telemetry["fc_fallback"] = "content_json"
+            else:
+                raise FormatError(
+                    message="你的上一条回复没有调用任何工具！请严格通过 tool_calls 触发具体工具；若任务已完成请调用 finish 工具。",
+                    extra={"raw_content": message.get("content", "")},
+                )
 
         for tc in tool_calls:
             fn = tc.get("function") if isinstance(tc, dict) else None
