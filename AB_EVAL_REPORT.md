@@ -18,14 +18,15 @@
 .venv/bin/pytest -v
 ```
 
-覆盖维度与实测结果（**15 / 15 PASS**）：
+覆盖维度与实测结果（**18 / 18 PASS**）：
 - **Pydantic / Function Calling 契约拦截**：`test_01` ~ `test_03`（3/3 PASS）—— 拦截破坏性幻觉指令、空 `tool_calls`、非法 JSON 参数与未注册工具；
 - **纵深物理沙箱 & Obsidian 挂载沙箱**：`test_04` ~ `test_05`（2/2 PASS）—— 全量工具阻断 `../../` 路径穿越、`.git`/`.env`/`.undo_log.json`/`.localdesk_backup` 及 `.ps1`/`.bat`/`.sh`；`OBSIDIAN_VAULT_ROOT` 动态读取且阻断 `.obsidian` 篡改；
 - **8KB 流式 SHA-256 查重 & 解耦 `input()` 清理**：`test_06`（1/1 PASS）—— 严禁触发 `builtins.input()`，验证 `dry_run=True` 预览与 `confirm_callback` 拒绝/批准双路径；
 - **Windows 跨盘符移动兼容 (`shutil.move`)**：`test_07`（1/1 PASS）—— 模拟 `Path.rename` 抛出 `OSError(EXDEV)` 跨设备异常，验证 `safe_rename_file` 与 `batch_rename` 均走 `shutil.move` 平滑完成；
 - **`batch_id` 批次原子 Undo + 2PC 预检 + 三道安检 + Streamlit 联动**：`test_08`、`test_09`、`test_14`、`test_15`（4/4 PASS）—— 验证冲突预检 0 变更、原路径碰撞拦截不覆写、新建删除与覆盖快照还原、以及 CLI/Streamlit 共享账本与面板按钮实测；
 - **外骨骼护栏 (`ActionLoopGuard` / `VerificationGate`) & Head-Tail 截断 & `.traj.json`**：`test_10` ~ `test_12`（3/3 PASS）—— 拦死循环但不误杀同文件翻页、拦空口谎报完成直到真实落盘、14,000+ 字符日志首尾折叠保护、FormatError 自愈；
-- **`model_client.py` 超时重试与流式 `tool_calls` 重组**：`test_13`（1/1 PASS）—— 瞬态超时自动退避重试，SSE 流式分片 `content` + `tool_calls` 无损重组。
+- **`model_client.py` 超时重试与流式 `tool_calls` 重组**：`test_13`（1/1 PASS）—— 瞬态超时自动退避重试，SSE 流式分片 `content` + `tool_calls` 无损重组；
+- **标准 MCP Server (`mcp_server.py`) 与 Token/TTFT 可观测性**：`test_16` ~ `test_18`（3/3 PASS）—— 验证 JSON-RPC 2.0 `initialize`/`tools/list`/`tools/call` 全量继承物理沙箱、stdio 传输与 `-32601` 错误码、以及 `prompt_tokens`/`completion_tokens`/`avg_ttft_ms` 落盘 `.traj.json`。
 
 ### 2. 离线端到端基准套件 (`benchmark.py --mock`)
 

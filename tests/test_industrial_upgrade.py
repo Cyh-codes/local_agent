@@ -540,3 +540,103 @@ def test_15_streamlit_app_renders_and_undo_button_triggers():
     assert not at.exception
     assert any("没有可撤销" in w.value or "撤销" in w.value for w in at.sidebar.warning)
 
+
+# --- 8. 标准 MCP Server (JSON-RPC 2.0) 与 Token/TTFT 可观测性 ---
+
+def test_16_mcp_server_initialize_list_and_call_tools_with_sandbox(tmp_path: Path):
+    """验证标准 MCP 握手、tools/list 动态导出与 tools/call 全量继承物理沙箱和批次 Undo。"""
+    from mcp_server import LocalDeskMCPServer
+
+    (tmp_path / "readme_demo.md").write_text("# MCP Demo", encoding="utf-8")
+    env = LocalDeskEnvironment(root_dir=tmp_path)
+    server = LocalDeskMCPServer(env=env)
+
+    # 1) initialize 握手
+    init_resp = server.handle_request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert init_resp["result"]["protocolVersion"] == "2024-11-05"
+    assert "tools" in init_resp["result"]["capabilities"]
+
+    # 2) notifications/initialized 不回包
+    assert server.handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+
+    # 3) tools/list 导出全部受沙箱工具，且排除 Agent 内部 finish 工具
+    list_resp = server.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    tool_names = {t["name"] for t in list_resp["result"]["tools"]}
+    assert {"scan_directory", "read_file", "write_file", "batch_rename", "undo"}.issubset(tool_names)
+    assert "finish" not in tool_names
+
+    # 4) tools/call 正常执行与沙箱拦截双验证
+    ok_call = server.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {"name": "scan_directory", "arguments": {"target_path": "."}},
+        }
+    )
+    assert ok_call["result"]["isError"] is False
+    assert "readme_demo.md" in ok_call["result"]["content"][0]["text"]
+
+    blocked_call = server.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {"name": "read_file", "arguments": {"target_path": "../../etc/passwd"}},
+        }
+    )
+    assert blocked_call["result"]["isError"] is True
+    assert "SandboxViolationError" in blocked_call["result"]["content"][0]["text"]
+
+
+def test_17_mcp_server_stdio_roundtrip_and_unknown_method_error(tmp_path: Path):
+    """验证 MCP stdio 行级 JSON-RPC 通信及未知方法 -32601 错误码。"""
+    import io
+    from mcp_server import LocalDeskMCPServer
+
+    server = LocalDeskMCPServer(env=LocalDeskEnvironment(root_dir=tmp_path))
+    stdin_buf = io.StringIO(
+        json.dumps({"jsonrpc": "2.0", "id": 10, "method": "ping"}) + "\n"
+        + json.dumps({"jsonrpc": "2.0", "id": 11, "method": "unknown/method"}) + "\n"
+    )
+    stdout_buf = io.StringIO()
+    server.serve_stdio(stdin=stdin_buf, stdout=stdout_buf)
+
+    lines = [json.loads(l) for l in stdout_buf.getvalue().strip().splitlines()]
+    assert len(lines) == 2
+    assert lines[0]["id"] == 10 and lines[0]["result"] == {}
+    assert lines[1]["id"] == 11 and lines[1]["error"]["code"] == -32601
+
+
+def test_18_token_usage_and_ttft_observability_in_trajectory(tmp_path: Path):
+    """验证模型 Token 消耗（prompt/completion/total）与平均首字延迟（avg_ttft_ms）完整落盘至 .traj.json。"""
+    env = LocalDeskEnvironment(root_dir=tmp_path)
+    turn = {"n": 0}
+
+    def _mock_with_usage(_msgs, _tools):
+        turn["n"] += 1
+        if turn["n"] == 1:
+            return {
+                "role": "assistant",
+                "tool_calls": [{"id": "c1", "function": {"name": "scan_directory", "arguments": '{"target_path":"."}'}}],
+                "usage": {"prompt_tokens": 220, "completion_tokens": 30, "total_tokens": 250},
+            }
+        return {
+            "role": "assistant",
+            "tool_calls": [{"id": "c2", "function": {"name": "finish", "arguments": '{"final_answer":"ok"}'}}],
+            "usage": {"prompt_tokens": 310, "completion_tokens": 40, "total_tokens": 350},
+        }
+
+    traj = tmp_path / "telemetry.traj.json"
+    agent = LocalDeskAgent(model=LocalModel(mock_handler=_mock_with_usage), env=env, trajectory_path=traj, verbose=False)
+    assert agent.run("扫描目录") == "ok"
+
+    saved = json.loads(traj.read_text(encoding="utf-8"))
+    m = saved["metrics"]
+    assert m["llm_calls"] == 2
+    assert m["prompt_tokens"] == 530
+    assert m["completion_tokens"] == 70
+    assert m["total_tokens"] == 600
+    assert m["avg_ttft_ms"] >= 0.0
+
+

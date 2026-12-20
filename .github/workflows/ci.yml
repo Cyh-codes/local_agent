@@ -1,0 +1,25 @@
+name: LocalDesk Agent CI
+
+on:
+  push:
+    branches: [main, refactor/industrial-upgrade]
+  pull_request:
+    branches: [main, refactor/industrial-upgrade]
+
+jobs:
+  regression-and-ab-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run full pytest regression suite
+        run: pytest -v
+      - name: Run offline benchmark regression
+        run: python benchmark.py --mock
+      - name: Run deterministic main vs refactor A/B evaluation
+        run: python ab_eval.py --mode deterministic

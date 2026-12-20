@@ -224,6 +224,7 @@ class LocalModel:
         self.stream = stream
         self.on_token = on_token
         self.mock_handler = mock_handler
+        self.last_call_telemetry: dict[str, Any] = {}
 
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
@@ -231,10 +232,14 @@ class LocalModel:
             headers["Authorization"] = f"Bearer {self.api_key}"
         return headers
 
-    def _parse_stream_response(self, resp: requests.Response) -> dict[str, Any]:
-        """解析 OpenAI 兼容 SSE 流式响应，重组 assistant content 与分片 tool_calls。"""
+    def _parse_stream_response(
+        self, resp: requests.Response, started_at: float
+    ) -> tuple[dict[str, Any], float | None, dict[str, int]]:
+        """解析 OpenAI 兼容 SSE 流式响应，重组 content / tool_calls 并采集 TTFT 与 Token 用量。"""
         content_parts: list[str] = []
         tool_call_buckets: dict[int, dict[str, Any]] = {}
+        ttft_ms: float | None = None
+        usage: dict[str, int] = {}
 
         for raw_line in resp.iter_lines(decode_unicode=True):
             if not raw_line:
@@ -251,6 +256,14 @@ class LocalModel:
             except ValueError:
                 continue
 
+            if isinstance(chunk.get("usage"), dict):
+                u = chunk["usage"]
+                usage = {
+                    "prompt_tokens": int(u.get("prompt_tokens", 0)),
+                    "completion_tokens": int(u.get("completion_tokens", 0)),
+                    "total_tokens": int(u.get("total_tokens", 0)),
+                }
+
             choices = chunk.get("choices") or []
             if not choices:
                 continue
@@ -258,11 +271,15 @@ class LocalModel:
 
             text_piece = delta.get("content")
             if text_piece:
+                if ttft_ms is None:
+                    ttft_ms = round((time.perf_counter() - started_at) * 1000.0, 2)
                 content_parts.append(text_piece)
                 if self.on_token:
                     self.on_token(text_piece)
 
             for tc_delta in delta.get("tool_calls") or []:
+                if ttft_ms is None:
+                    ttft_ms = round((time.perf_counter() - started_at) * 1000.0, 2)
                 idx = int(tc_delta.get("index", 0))
                 bucket = tool_call_buckets.setdefault(
                     idx,
@@ -286,7 +303,7 @@ class LocalModel:
         }
         if tool_call_buckets:
             message["tool_calls"] = [tool_call_buckets[i] for i in sorted(tool_call_buckets)]
-        return message
+        return message, ttft_ms, usage
 
     def _validate_tool_calls(self, message: dict[str, Any]) -> dict[str, Any]:
         """强契约安检：确保返回至少一个 tool_call 且每个 function.arguments 为合法 JSON 对象。"""
@@ -330,9 +347,19 @@ class LocalModel:
         messages: list[dict[str, Any]],
         tools: list[dict] = LOCAL_DESK_TOOLS,
     ) -> dict[str, Any]:
-        """向本地模型发送 messages + tools，返回经契约校验的 assistant message 字典。"""
+        """向本地模型发送 messages + tools，返回经契约校验的 assistant message 并记录 Token/TTFT 埋点。"""
+        started_at = time.perf_counter()
         if self.mock_handler:
             msg = self.mock_handler(messages, tools)
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000.0, 2)
+            raw_usage = msg.get("usage") if isinstance(msg, dict) else None
+            self.last_call_telemetry = {
+                "latency_ms": elapsed_ms,
+                "ttft_ms": elapsed_ms,
+                "prompt_tokens": int(raw_usage.get("prompt_tokens", 0)) if isinstance(raw_usage, dict) else 0,
+                "completion_tokens": int(raw_usage.get("completion_tokens", 0)) if isinstance(raw_usage, dict) else 0,
+                "total_tokens": int(raw_usage.get("total_tokens", 0)) if isinstance(raw_usage, dict) else 0,
+            }
             return self._validate_tool_calls(msg)
 
         payload = {
@@ -345,6 +372,7 @@ class LocalModel:
 
         last_err: Exception | None = None
         for attempt in range(self.max_retries + 1):
+            attempt_start = time.perf_counter()
             try:
                 resp = requests.post(
                     self.api_url,
@@ -360,10 +388,27 @@ class LocalModel:
                 resp.raise_for_status()
 
                 if self.stream:
-                    message = self._parse_stream_response(resp)
+                    message, ttft_ms, usage = self._parse_stream_response(resp, attempt_start)
+                    total_ms = round((time.perf_counter() - attempt_start) * 1000.0, 2)
                 else:
                     res_json = resp.json()
+                    total_ms = round((time.perf_counter() - attempt_start) * 1000.0, 2)
+                    ttft_ms = total_ms
                     message = res_json["choices"][0]["message"]
+                    u = res_json.get("usage") or {}
+                    usage = {
+                        "prompt_tokens": int(u.get("prompt_tokens", 0)),
+                        "completion_tokens": int(u.get("completion_tokens", 0)),
+                        "total_tokens": int(u.get("total_tokens", 0)),
+                    }
+
+                self.last_call_telemetry = {
+                    "latency_ms": total_ms,
+                    "ttft_ms": ttft_ms if ttft_ms is not None else total_ms,
+                    "prompt_tokens": usage.get("prompt_tokens", 0),
+                    "completion_tokens": usage.get("completion_tokens", 0),
+                    "total_tokens": usage.get("total_tokens", 0),
+                }
                 return self._validate_tool_calls(message)
 
             except FormatError:

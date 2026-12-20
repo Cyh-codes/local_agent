@@ -55,6 +55,11 @@ class LocalDeskAgent:
         metrics: dict[str, Any] = {
             "task": task,
             "steps": 0,
+            "llm_calls": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "avg_ttft_ms": 0.0,
             "tool_calls_total": 0,
             "tool_calls_valid": 0,
             "format_errors": 0,
@@ -65,6 +70,7 @@ class LocalDeskAgent:
             "completed": False,
             "duration_sec": 0.0,
         }
+        ttft_samples: list[float] = []
 
         self.messages = [
             {
@@ -95,7 +101,7 @@ class LocalDeskAgent:
 
             self._log(f"\n--- 思考轮次 [{step}/{self.max_steps}] ---")
             try:
-                self.step(task=task, guard=guard, ctx=ctx, metrics=metrics)
+                self.step(task=task, guard=guard, ctx=ctx, metrics=metrics, ttft_samples=ttft_samples)
                 self.n_consecutive_format_errors = 0
 
             except Submitted as exc:
@@ -140,8 +146,18 @@ class LocalDeskAgent:
         guard: ActionLoopGuard,
         ctx: ExecutionContext,
         metrics: dict[str, Any],
+        ttft_samples: list[float] | None = None,
     ) -> None:
         assistant_msg = self.model.query(self.messages)
+        telemetry = getattr(self.model, "last_call_telemetry", None) or {}
+        metrics["llm_calls"] += 1
+        metrics["prompt_tokens"] += int(telemetry.get("prompt_tokens", 0))
+        metrics["completion_tokens"] += int(telemetry.get("completion_tokens", 0))
+        metrics["total_tokens"] += int(telemetry.get("total_tokens", 0))
+        if ttft_samples is not None and telemetry.get("ttft_ms") is not None:
+            ttft_samples.append(float(telemetry["ttft_ms"]))
+            metrics["avg_ttft_ms"] = round(sum(ttft_samples) / len(ttft_samples), 2)
+
         self.messages.append(assistant_msg)
 
         tool_calls = assistant_msg.get("tool_calls", [])
