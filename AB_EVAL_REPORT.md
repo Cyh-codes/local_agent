@@ -77,7 +77,17 @@
 | **`qwen2.5-coder:7b` 平均轮数 / 平均耗时** | `2.33 轮` / `11.02 s` | `3.00 轮` / `9.58 s` | `2.50 轮` / **`8.52 s`（-22.6%）** |
 | **`qwen2.5-coder:7b` `.traj.json` 轨迹覆盖** | `0.0%` (0/6) | `100.0%` (6/6) | **`100.0%` (6/6)** |
 | **`qwen2.5-coder:7b` 逐题明细差异** | ❌ `T2`（首页截断丢尾）<br>❌ `T6`（单次 Undo 残留脏改名） | ❌ 6/6 全因 `content` JSON 格式被误拦 | ✅ `T1`/`T4`/`T5`/`T6`（**`T6` 批次原子回滚反超 `main`**）<br>❌ `T2`（7B 未单次拉全 600+ 行触发折叠）<br>❌ `T3`（合法 2/2 但回复措辞未命中关键词） |
-| **`qwen2.5:3b` 轻模型对照** | 未测 | — | 未测 |
+| **`qwen2.5:3b` 轻模型对照** | **4 / 6 (66.7%)** · `4.17 轮` / `13.07 s` | — | **3 / 6 (50.0%)** · 合法 `72.4%` · `4.17 轮` / `13.25 s` · 轨迹 `100%` |
+
+### 3. 公平 `OLLAMA_CONTEXT_LENGTH=8192` 复测与端到端补充验收（2026-12-20）
+
+- **公平 `8192` 上下文 + `100% GPU` 预热复测**（`ollama ps` 实测 `5.0 GB | 100% GPU | CONTEXT 8192`，HTTP `/api/generate` 预热 `2.36s -> OK`）：
+  - A 组 `main` (`qwen2.5-coder:7b`)：**`4 / 6 (66.7%)`** · 合法率 `100.0%` · 平均 `2.17 轮` / **`10.08 s`** · 轨迹 `0%`（`T2`/`T6` 失败）
+  - B 组 `refactor` (`qwen2.5-coder:7b`)：**`4 / 6 (66.7%)`** · 合法率 `81.2%` · 平均 `2.67 轮` / **`8.59 s`（快 14.7%）** · 轨迹 **`100%`**（`T6` 批次原子回滚反超 `main` 通过；`T2`/`T3` 归因同上）
+- **端侧 5 题独立实弹基准**（`python benchmark.py --model qwen2.5-coder:7b`）：**`5 / 5 PASS (100.0%)`**，平均 **`2.6 轮`**，总耗时 **`41.434 s`**（`CASE_01` 8.0s、`CASE_02` 12.9s、`CASE_03` 6.2s、`CASE_04` 8.6s、`CASE_05` 5.7s）。
+- **模型分层实证结论**：`qwen2.5:3b` 在多步工具调用下平均耗时反增至 `13.25s`（`4.17` 轮、`T4` 撞满 8 步），实证 **3B 仅适合做 ~200ms 意图快脑路由，主力工具规划必须选用 `qwen2.5-coder:7b`**。
+- **MCP Server 真实子进程 `stdio` 端到端实测**（`python mcp_server.py --root <tmp>`）：`initialize` 返回 `protocolVersion == "2024-11-05"`、`tools/list` 导出 10 个受沙箱工具且不含 `finish`、`scan_directory` `isError=false`、`read_file("../../etc/passwd")` `isError=true`（含 `SandboxViolationError`），正常退出 `exit=0`、`stderr=''`。
+- **Streamlit 双栏工作台 Windows 冒烟**（`streamlit run app.py --server.headless true --server.port 18501`）：`/_stcore/health` 在 **`0.5s`** 返回 `ok`，优雅终止无报错。
 
 #### 本地 RTX 4060 一键复测与回填命令
 
