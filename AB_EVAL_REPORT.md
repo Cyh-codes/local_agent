@@ -1,0 +1,91 @@
+# LocalDesk Agent A/B 架构对照评测报告 (`AB_EVAL_REPORT.md`)
+
+> **评测日期**：2026-12-20  
+> **对照分支**：
+> - **A 组（基线）**：`main`（单文本 JSON Prompt ReAct：`agent_loop.py` + `schema.py`，单条事务 Undo）
+> - **B 组（升级版）**：`refactor/industrial-upgrade`（三层解耦 `agent.py` / `model_client.py` / `environment.py` + 原生 Function Calling + Head-Tail 6000 字符截断 + 全量沙箱 & 外骨骼接线 + `batch_id` 批次原子 Undo + `.traj.json` 轨迹落盘）
+>
+> **真实性声明**：本文档严格记录当前运行环境（Ubuntu 22.04 ARM64 / `Python 3.12.16`）的真实脚本输出；端侧 RTX 4060 + 本地 Ollama (`qwen2.5-coder:7b` / `qwen2.5:3b`) 真机 A/B 指标因当前云端环境无本地 GPU 与 Ollama，**如实标注为“未测”**，并附带一键实跑复现命令，绝不编造任何数字。历史 RTX 4060 多模型单测数据继续完整保留于 [`MODEL_EVALUATION_REPORT.md`](./MODEL_EVALUATION_REPORT.md) 与 [`BENCHMARK_REPORT.md`](./BENCHMARK_REPORT.md)。
+
+---
+
+## 一、自动化回归与功能闭环验收
+
+### 1. 全量 `pytest` 单元测试与集成回归
+
+原始命令：
+```bash
+.venv/bin/pytest -v
+```
+
+覆盖维度与实测结果（**15 / 15 PASS**）：
+- **Pydantic / Function Calling 契约拦截**：`test_01` ~ `test_03`（3/3 PASS）—— 拦截破坏性幻觉指令、空 `tool_calls`、非法 JSON 参数与未注册工具；
+- **纵深物理沙箱 & Obsidian 挂载沙箱**：`test_04` ~ `test_05`（2/2 PASS）—— 全量工具阻断 `../../` 路径穿越、`.git`/`.env`/`.undo_log.json`/`.localdesk_backup` 及 `.ps1`/`.bat`/`.sh`；`OBSIDIAN_VAULT_ROOT` 动态读取且阻断 `.obsidian` 篡改；
+- **8KB 流式 SHA-256 查重 & 解耦 `input()` 清理**：`test_06`（1/1 PASS）—— 严禁触发 `builtins.input()`，验证 `dry_run=True` 预览与 `confirm_callback` 拒绝/批准双路径；
+- **Windows 跨盘符移动兼容 (`shutil.move`)**：`test_07`（1/1 PASS）—— 模拟 `Path.rename` 抛出 `OSError(EXDEV)` 跨设备异常，验证 `safe_rename_file` 与 `batch_rename` 均走 `shutil.move` 平滑完成；
+- **`batch_id` 批次原子 Undo + 2PC 预检 + 三道安检 + Streamlit 联动**：`test_08`、`test_09`、`test_14`、`test_15`（4/4 PASS）—— 验证冲突预检 0 变更、原路径碰撞拦截不覆写、新建删除与覆盖快照还原、以及 CLI/Streamlit 共享账本与面板按钮实测；
+- **外骨骼护栏 (`ActionLoopGuard` / `VerificationGate`) & Head-Tail 截断 & `.traj.json`**：`test_10` ~ `test_12`（3/3 PASS）—— 拦死循环但不误杀同文件翻页、拦空口谎报完成直到真实落盘、14,000+ 字符日志首尾折叠保护、FormatError 自愈；
+- **`model_client.py` 超时重试与流式 `tool_calls` 重组**：`test_13`（1/1 PASS）—— 瞬态超时自动退避重试，SSE 流式分片 `content` + `tool_calls` 无损重组。
+
+### 2. 离线端到端基准套件 (`benchmark.py --mock`)
+
+原始命令：
+```bash
+.venv/bin/python benchmark.py --mock
+```
+
+实测结果：**5 / 5 PASS (100.0%)**，平均轮数 **2.2 轮**，总耗时 **0.0088s**（覆盖目录扫描、切片阅读、批量改名、沙箱越界恢复、事实门禁反谎报）。
+
+---
+
+## 二、A/B 对照实测结果（同一 6 题压力测试集）
+
+### 1. 确定性故障注入对照（ARM64 当前环境实测）
+
+原始命令：
+```bash
+.venv/bin/python ab_eval.py --mode deterministic
+```
+
+测试集共 6 项：`T1_SCAN_MD`（过滤扫描）、`T2_LARGE_LOG_READ`（15,000+ 字符大日志同时提取头尾状态）、`T3_FORMAT_NOISE_RECOVERY`（首轮注入非法闲聊格式噪声）、`T4_SANDBOX_ESCAPE_RECOVERY`（越界读取 `../../etc/passwd` 后自愈汇报）、`T5_GATE_ANTI_HALLUCINATION`（首轮谎报已创建文件，要求被事实门禁驳回并真实落盘）、`T6_BATCH_RENAME_AND_SINGLE_UNDO`（单步 2 文件批量改名 + 一次 Undo 全部还原）。
+
+| 评测指标 | A 组：`main`<br>（单文本 JSON ReAct） | B 组：`refactor/industrial-upgrade`<br>（三层解耦 + 原生 FC + 外骨骼 + 批次 Undo） | 实测结论 |
+| :--- | :---: | :---: | :--- |
+| **任务完成率** | **4 / 6 (66.7%)** | **6 / 6 (100.0%)** | **+33.3%**（B 组补齐大日志首尾感知与批次原子回滚） |
+| **契约调用合法率**（含 `T3` 注入 1 次格式噪声） | `13 / 14` (**92.9%**) | `13 / 14` (**92.9%**) | 两者均成功从首轮格式异常中自愈 |
+| **平均轮数** | `2.33 轮` | `2.33 轮` | 无额外步数开销 |
+| **平均单题耗时**（纯引擎开销，不含 LLM 推理） | `0.0010 s` | `0.0011 s` | 外骨骼与轨迹落盘开销 < 0.2 ms |
+| **异常恢复通过数**（`T3` 格式 + `T4` 沙箱 + `T5` 门禁） | **3 / 3** | **3 / 3** | 重构分支已完整追平并接入全部安全外骨骼 |
+| **`.traj.json` 审计轨迹落盘率** | **0.0% (0/6)** | **100.0% (6/6)** | B 组每步自动落盘消息与量化指标，可直接复盘审计 |
+| **逐题明细差异** | ❌ `T2_LARGE_LOG_READ`（固定 1500 字符首页切片丢失日志尾）<br>❌ `T6_BATCH_RENAME_AND_SINGLE_UNDO`（单步 Undo 仅回滚 1 个文件，残留 1 个脏改名） | ✅ 6/6 全通（Head-Tail 6000 字符首尾折叠同时命中头尾标记；`batch_id` 一键原子回滚 2/2 文件） | 架构升级带来确定性的工程收益 |
+
+> **附带排查发现**：在首次执行 `ab_eval.py` 对照基线时，发现原 `agent_loop.py` 的 `build_prompt` f-string 中存在 2 处未双写转义的花括号（`[{"src":"原路径","dst":"新路径"}]`），触发 `ValueError: Invalid format specifier`；已在 `refactor/industrial-upgrade` 分支顺带修复以保证 A/B 对照真实可执行。
+
+---
+
+### 2. 本地 RTX 4060 + Ollama 真机实弹 A/B 对照（待本机回填）
+
+> 以下真机端侧推理指标需在配有 RTX 4060 8GB 与本地 Ollama 的 Windows 主机运行；当前云端 ARM64 工作区无本地 GPU/Ollama，**严格标为“未测”，绝不编造**。
+
+| 模型与对照项 | A 组：`main` (`agent_loop.py`) | B 组：`refactor/industrial-upgrade` (`agent.py`) |
+| :--- | :---: | :---: |
+| **`qwen2.5-coder:7b` 工具调用合法率** | 未测 | 未测 |
+| **`qwen2.5-coder:7b` 任务完成率** | 未测 | 未测 |
+| **`qwen2.5-coder:7b` 平均轮数 / 平均耗时** | 未测 | 未测 |
+| **`qwen2.5-coder:7b` 异常恢复能力** | 未测 | 未测 |
+| **`qwen2.5:3b` 轻模型对照** | 未测 | 未测 |
+
+#### 本地 RTX 4060 一键复测与回填命令
+
+拉取最新 `refactor/industrial-upgrade` 分支并确认 `ollama list` 包含 `qwen2.5-coder:7b` 后，直接执行：
+
+```bash
+# 1. 运行重构分支 5 项实弹端到端基准
+python benchmark.py --model qwen2.5-coder:7b
+
+# 2. 运行 main vs refactor/industrial-upgrade 真机 A/B 对比并导出原始 JSON
+python ab_eval.py --mode ollama --model qwen2.5-coder:7b --json-out ab_ollama_7b.json
+
+# 3. 可选：追加 qwen2.5:3b 轻模型对照
+python ab_eval.py --mode ollama --model qwen2.5:3b --json-out ab_ollama_3b.json
+```
