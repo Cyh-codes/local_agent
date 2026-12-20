@@ -39,7 +39,7 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
 3. "clean_duplicates": 清理重复文件（带确认）。参数：target_path。
 4. "read_file": 读取具体文本文件。参数：target_path(文件路径), chunk_index(分块页码，默认1), keyword(搜索关键词，不限填"")。
 5. "write_file": 创建新文件或覆盖写入已有文件。参数：target_path(目标文件路径), file_content(写入的完整正文内容)。
-6. "batch_rename": 单步批量重命名多个文件。参数：rename_mappings(格式如[{"src":"原路径","dst":"新路径"}])。
+6. "batch_rename": 单步批量重命名多个文件。参数：rename_mappings(格式如[{{"src":"原路径","dst":"新路径"}}])。
 7. "rename_file": 重命名或移动单文件。参数：target_path(原路径), dst_path(新路径)。
 8. "undo": 撤销上一次文件操作。无需参数。
 9. "sync_obsidian": 将复盘或总结追加到 Obsidian 知识库。参数：note_content(Markdown内容)。
@@ -60,7 +60,7 @@ def build_prompt(user_query: str, history_observations: list[str]) -> str:
     "target_path": "操作目标路径，默认为 .",
     "dst_path": "重命名新路径，其他动作填 ''",
     "file_content": "写入文件的正文内容，其他动作填 ''",
-    "rename_mappings": "批量改名列表，如 [{'src': 'a.txt', 'dst': 'b.txt'}]，其他动作填 []",
+    "rename_mappings": "批量改名列表，如 [{{'src': 'a.txt', 'dst': 'b.txt'}}]，其他动作填 []",
     "keyword": "read_file 时的搜索关键词，无则填 ''",
     "chunk_index": 1,
     "note_content": "同步 Obsidian 的内容，其他动作填 ''",
